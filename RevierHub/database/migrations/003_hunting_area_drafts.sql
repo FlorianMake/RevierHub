@@ -1,0 +1,1 @@
+ALTER TABLE hunting_areas ADD COLUMN is_draft INTEGER NOT NULL DEFAULT 0;

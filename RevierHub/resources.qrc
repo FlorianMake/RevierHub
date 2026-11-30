@@ -1,4 +1,8 @@
 <RCC>
     <qresource prefix="/Icons"/>
-    <qresource prefix="/"/>
+    <qresource prefix="/">
+        <file>database/migrations/001_initial_schema.sql</file>
+        <file>database/migrations/002_trail_point_accuracy.sql</file>
+        <file>database/migrations/003_hunting_area_drafts.sql</file>
+    </qresource>
 </RCC>

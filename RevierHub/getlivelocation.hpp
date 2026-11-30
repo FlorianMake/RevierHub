@@ -7,6 +7,8 @@
 #include <QGeoPositionInfo>
 #include <limits>
 
+class QTimer;
+
 class GetLiveLocation : public QObject
 {
     Q_OBJECT
@@ -52,17 +54,24 @@ signals:
 private slots:
     void onPositionUpdated(const QGeoPositionInfo &info);
     void updateHeading(double heading);
+#ifdef Q_OS_ANDROID
+    void pollBackgroundLocation();
+#endif
 
 private:
     bool shallRecenter();
+    void applyPosition(const QGeoCoordinate &coordinate, double horizontalAccuracy);
 
 
-    QGeoPositionInfoSource *m_source;
+    QGeoPositionInfoSource *m_source = nullptr;
     QGeoCoordinate m_currentCoordinate;
     QGeoCoordinate m_currentCenter;
     double m_heading = std::numeric_limits<double>::quiet_NaN();
     bool m_hasGpsLock = false;
     int m_accurateFixes = 0;
+#ifdef Q_OS_ANDROID
+    QTimer *m_backgroundLocationTimer = nullptr;
+#endif
 };
 
 
