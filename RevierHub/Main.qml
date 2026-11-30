@@ -40,6 +40,42 @@ ApplicationWindow {
         onCloseRequested: menuStack.pop()
     }
 
+    Dialog {
+        id: sessionDecisionDialog
+        title: "Older trail found"
+        modal: true
+        visible: sessionManager.pendingDecision
+        anchors.centerIn: parent
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "An older trail is "
+                      + Math.round(sessionManager.pendingAgeSeconds / 3600)
+                      + " hours old and "
+                      + Math.round(sessionManager.pendingDistanceMeters)
+                      + " meters away. Continue it?"
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+
+                Button {
+                    text: "Start new trail"
+                    onClicked: sessionManager.startNewSession()
+                }
+
+                Button {
+                    text: "Continue old trail"
+                    onClicked: sessionManager.resumePendingSession()
+                }
+            }
+        }
+    }
+
     //MainMenue {
     //    id: mainMenue
     //}
