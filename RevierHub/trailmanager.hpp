@@ -26,6 +26,7 @@ public:
     int trailLength() const;
 
 public slots:
+    void setSessionId(int sessionId);
     void getPoints();
 
 signals:

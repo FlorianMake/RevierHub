@@ -27,8 +27,22 @@ int TrailManager::trailLength() const
     return m_points.length();
 }
 
+void TrailManager::setSessionId(int sessionId)
+{
+    if (m_sessionId == sessionId)
+        return;
+
+    m_sessionId = sessionId;
+    getPoints();
+}
+
 void TrailManager::getPoints()
 {
+    if (m_sessionId < 0) {
+        setPoints({});
+        return;
+    }
+
     auto coordinates = m_database->getTrailPoints( m_sessionId );
 
     QVariantList list;

@@ -21,6 +21,7 @@
 #endif
 
 #include "getlivelocation.hpp"
+#include "sessionmanager.hpp"
 #include "trailmanager.hpp"
 #include "weathermanager.hpp"
 
@@ -145,8 +146,9 @@ int main(int argc, char *argv[])
     if (huntingStyleUrls.size() != 4)
         return -1;
 
-    constexpr int sessionResumeWindowMinutes = 150;
     int sessionId = -1;
+#ifndef Q_OS_ANDROID
+    constexpr int sessionResumeWindowMinutes = 150;
     switch (db->resumeSessionWithRecentPoint(
                 sessionResumeWindowMinutes, sessionId)) {
     case DatabaseManager::SessionResumeResult::Resumed:
@@ -163,8 +165,17 @@ int main(int argc, char *argv[])
         qWarning() << "Failed to start trail session";
         return -1;
     }
+#endif
 
     TrailManager trails(db, sessionId);
+    SessionManager sessionManager(&app);
+#ifdef Q_OS_ANDROID
+    QObject::connect(
+        &sessionManager,
+        &SessionManager::sessionIdChanged,
+        &trails,
+        &TrailManager::setSessionId);
+#endif
 
     // Force Qt to scan lib/arm64 for all plugin types
     QString libPath = "/data/app/~~.../lib/arm64"; // we need the dynamic path
@@ -224,6 +235,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(
         "trails",
         &trails);
+    engine.rootContext()->setContextProperty(
+        "sessionManager",
+        &sessionManager);
     engine.rootContext()->setContextProperty(
         "weather",
         &weather);
