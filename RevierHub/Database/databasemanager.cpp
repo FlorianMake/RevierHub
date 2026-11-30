@@ -3,6 +3,8 @@
 #include <QSqlError>
 #include <QStandardPaths>
 #include <QDateTime>
+#include <QFile>
+#include <QStringList>
 #include <QVariantMap>
 
 #include <QDebug>
@@ -41,96 +43,72 @@ bool DatabaseManager::createTables()
         return false;
     }
 
-    if (!q.exec(R"(
-        CREATE TABLE IF NOT EXISTS sessions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            started_at DATETIME NOT NULL,
-            ended_at DATETIME
-        )
-    )")) {
-        qWarning() << "Failed to create sessions table:" << q.lastError().text();
+    if (!q.exec("CREATE TABLE IF NOT EXISTS schema_version ("
+                "version INTEGER PRIMARY KEY)")) {
+        qWarning() << "Failed to create schema version table:"
+                   << q.lastError().text();
         return false;
     }
 
-    if (!q.exec(R"(
-        CREATE TABLE IF NOT EXISTS trail_points (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            session_id INTEGER NOT NULL,
-            lat REAL NOT NULL,
-            lon REAL NOT NULL,
-            timestamp DATETIME NOT NULL,
-            dwell_seconds REAL DEFAULT 0,
-            horizontal_accuracy REAL,
-            FOREIGN KEY(session_id) REFERENCES sessions(id)
-        )
-    )")) {
-        qWarning() << "Failed to create trail points table:" << q.lastError().text();
+    int currentVersion = 0;
+    if (!q.exec("SELECT COALESCE(MAX(version), 0) FROM schema_version")
+        || !q.next()) {
+        qWarning() << "Failed to read schema version:" << q.lastError().text();
         return false;
     }
+    currentVersion = q.value(0).toInt();
 
-    QSqlQuery tableInfo;
-    if (!tableInfo.exec("PRAGMA table_info(trail_points)")) {
-        qWarning() << "Failed to inspect trail point schema:" << tableInfo.lastError().text();
-        return false;
-    }
-    bool hasHorizontalAccuracy = false;
-    while (tableInfo.next()) {
-        if (tableInfo.value(1).toString() == "horizontal_accuracy") {
-            hasHorizontalAccuracy = true;
+    const QStringList migrations = {
+        ":/qt/qml/RevierHub/database/migrations/001_initial_schema.sql",
+        ":/qt/qml/RevierHub/database/migrations/002_trail_point_accuracy.sql",
+        ":/qt/qml/RevierHub/database/migrations/003_hunting_area_drafts.sql"
+    };
+
+    for (int index = currentVersion; index < migrations.size(); ++index) {
+        QFile migrationFile(migrations.at(index));
+        if (!migrationFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            qWarning() << "Failed to open database migration:"
+                       << migrationFile.fileName()
+                       << migrationFile.errorString();
+            return false;
+        }
+
+        if (!m_db.transaction()) {
+            qWarning() << "Failed to begin database migration transaction:"
+                       << m_db.lastError().text();
+            return false;
+        }
+
+        const QStringList statements =
+            QString::fromUtf8(migrationFile.readAll()).split(
+                ';', Qt::SkipEmptyParts);
+        bool migrationSucceeded = true;
+        for (const QString &statement : statements) {
+            const QString trimmedStatement = statement.trimmed();
+            if (trimmedStatement.isEmpty())
+                continue;
+
+            if (q.exec(trimmedStatement))
+                continue;
+
+            const QString error = q.lastError().text();
+            if (error.contains("duplicate column name"))
+                continue;
+
+            qWarning() << "Failed to apply database migration"
+                       << index + 1 << ":" << error;
+            migrationSucceeded = false;
             break;
         }
-    }
 
-    if (!hasHorizontalAccuracy
-        && !q.exec("ALTER TABLE trail_points ADD COLUMN horizontal_accuracy REAL")) {
-        qWarning() << "Failed to add trail point accuracy:" << q.lastError().text();
-        return false;
-    }
-
-    if (!q.exec(R"(
-        CREATE TABLE IF NOT EXISTS hunting_areas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            created_at DATETIME NOT NULL,
-            is_draft INTEGER NOT NULL DEFAULT 0
-        )
-    )")) {
-        qWarning() << "Failed to create hunting areas table:" << q.lastError().text();
-        return false;
-    }
-
-    if (!q.exec(R"(
-        CREATE TABLE IF NOT EXISTS hunting_area_vertices (
-            area_id INTEGER NOT NULL,
-            vertex_index INTEGER NOT NULL,
-            lat REAL NOT NULL,
-            lon REAL NOT NULL,
-            PRIMARY KEY (area_id, vertex_index),
-            FOREIGN KEY(area_id) REFERENCES hunting_areas(id) ON DELETE CASCADE
-        )
-    )")) {
-        qWarning() << "Failed to create hunting area vertices table:" << q.lastError().text();
-        return false;
-    }
-
-    QSqlQuery areaTableInfo(m_db);
-    if (!areaTableInfo.exec("PRAGMA table_info(hunting_areas)")) {
-        qWarning() << "Failed to inspect hunting area schema:"
-                   << areaTableInfo.lastError().text();
-        return false;
-    }
-    bool hasDraftState = false;
-    while (areaTableInfo.next()) {
-        if (areaTableInfo.value(1).toString() == "is_draft") {
-            hasDraftState = true;
-            break;
+        if (!migrationSucceeded
+            || !q.exec(QString("INSERT INTO schema_version (version) VALUES (%1)")
+                           .arg(index + 1))
+            || !m_db.commit()) {
+            qWarning() << "Failed to commit database migration" << index + 1;
+            m_db.rollback();
+            return false;
         }
-    }
-    if (!hasDraftState
-        && !q.exec("ALTER TABLE hunting_areas "
-                   "ADD COLUMN is_draft INTEGER NOT NULL DEFAULT 0")) {
-        qWarning() << "Failed to add hunting area draft state:" << q.lastError().text();
-        return false;
     }
 
     return true;

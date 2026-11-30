@@ -13,6 +13,25 @@ configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/android/assets/styles/hunting.json"
     "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/styles/hunting.json"
     COPYONLY)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/database/migrations")
+foreach(migration
+        001_initial_schema.sql
+        002_trail_point_accuracy.sql
+        003_hunting_area_drafts.sql)
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/database/migrations/${migration}"
+        "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/database/migrations/${migration}"
+        COPYONLY)
+endforeach()
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub/app")
+foreach(javaSource
+        LocationTrackingService.java
+        OrientationProvider.java)
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/android/src/com/revierhub/app/${javaSource}"
+        "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub/app/${javaSource}"
+        COPYONLY)
+endforeach()
 
 if (EXISTS "${CMAKE_CURRENT_LIST_DIR}/importedcontent/CMakeLists.txt")
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/importedcontent)
@@ -34,6 +53,9 @@ qt_add_qml_module(appRevierHub
         Resources/Menue_draft.png
         QML_FILES
         RESOURCES Resources/Close_draft.png
+            database/migrations/001_initial_schema.sql
+            database/migrations/002_trail_point_accuracy.sql
+            database/migrations/003_hunting_area_drafts.sql
         QML_FILES
         QML_FILES android/assets/styles/hunting.json
 )

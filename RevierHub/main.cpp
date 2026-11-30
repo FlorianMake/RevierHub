@@ -182,6 +182,7 @@ int main(int argc, char *argv[])
     QString pluginPath = QCoreApplication::applicationDirPath() + "/../lib/arm64";
     app.addLibraryPath(pluginPath);
 
+#ifndef Q_OS_ANDROID
     QObject::connect(
         &liveLocation,
         &GetLiveLocation::acceptedPositionChanged,
@@ -190,13 +191,7 @@ int main(int argc, char *argv[])
                         double horizontalAccuracy) {
             db->addTrailPoint(sessionId, coordinate, horizontalAccuracy);
         });
-    QObject::connect(
-        &liveLocation,
-        &GetLiveLocation::locationChanged,
-        &trails,
-        [&trails](const QGeoCoordinate &) {
-            trails.getPoints();
-        });
+#endif
     QObject::connect(
         &liveLocation,
         &GetLiveLocation::acceptedPositionChanged,
@@ -204,6 +199,7 @@ int main(int argc, char *argv[])
         [&weather](const QGeoCoordinate &coordinate, double) {
             weather.updateLocation(coordinate);
         });
+#ifndef Q_OS_ANDROID
     QObject::connect(
         &app,
         &QCoreApplication::aboutToQuit,
@@ -211,6 +207,7 @@ int main(int argc, char *argv[])
         [db, sessionId]() {
             db->endSession(sessionId);
         });
+#endif
 
     QQmlApplicationEngine engine;
     QObject::connect(
