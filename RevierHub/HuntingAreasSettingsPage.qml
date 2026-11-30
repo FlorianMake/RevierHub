@@ -13,65 +13,113 @@ Item {
         id: settingsPanel
         x: 30
         y: 30
-        width: settingsColumn.implicitWidth + 32
-        height: settingsColumn.implicitHeight + 32
+        width: Math.min(parent.width - 60, 420)
+        height: Math.min(parent.height - 60, 700)
         radius: 12
         color: "#E6F3EDE0"
         border.color: "#8066584A"
         border.width: 1
 
-        ColumnLayout {
-            id: settingsColumn
+        ScrollView {
+            id: settingsScrollView
             anchors.fill: parent
             anchors.margins: 16
-            spacing: 5
+            clip: true
+            contentWidth: availableWidth
 
-            Label {
-                text: "Hunting areas"
-                font.bold: true
-            }
+            ColumnLayout {
+                id: settingsColumn
+                width: settingsScrollView.availableWidth
+                spacing: 5
 
-            Button {
-                text: mainWindow.drawingArea ? "Drawing area" : "Draw area"
-                enabled: !mainWindow.drawingArea && !mainWindow.editingArea
-                onClicked: mainWindow.beginDrawing()
-            }
+                Label {
+                    text: "Hunting areas"
+                    font.bold: true
+                }
 
-            Repeater {
-                model: mainWindow.huntingAreas
+                Button {
+                    text: mainWindow.drawingArea ? "Drawing area" : "Draw area"
+                    enabled: !mainWindow.drawingArea && !mainWindow.editingArea
+                    Layout.fillWidth: true
+                    onClicked: mainWindow.beginDrawing()
+                }
 
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.maximumWidth: 330
+                Repeater {
+                    model: mainWindow.huntingAreas
 
-                    CheckBox {
-                        text: modelData.name
-                        checked: mainWindow.isAreaVisible(modelData.id)
-                        onToggled: mainWindow.setAreaVisible(modelData.id, checked)
-                    }
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        required property int index
+                        width: settingsScrollView.availableWidth
+                        spacing: 2
 
-                    RadioButton {
-                        text: "Primary"
-                        checked: mainWindow.primaryAreaId === modelData.id
-                        enabled: mainWindow.isAreaVisible(modelData.id)
-                        onClicked: mainWindow.setPrimaryArea(modelData.id)
-                    }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: areaColumn.implicitHeight + 16
+                            color: index % 2 === 0 ? "#EEF5EF" : "#EAF0F5"
+                            radius: 8
+                            border.color: "#9EAEA6"
+                            border.width: 1
 
-                    Button {
-                        text: "Edit"
-                        onClicked: mainWindow.beginEditing(modelData)
-                    }
+                            ColumnLayout {
+                                id: areaColumn
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 2
 
-                    Button {
-                        text: "Delete"
-                        onClicked: mainWindow.removeArea(modelData.id)
+                                Label {
+                                    text: modelData.name
+                                    font.bold: true
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    CheckBox {
+                                        text: "Show"
+                                        checked: mainWindow.isAreaVisible(modelData.id)
+                                        onToggled: mainWindow.setAreaVisible(modelData.id, checked)
+                                    }
+
+                                    RadioButton {
+                                        text: "Primary"
+                                        checked: mainWindow.primaryAreaId === modelData.id
+                                        enabled: mainWindow.isAreaVisible(modelData.id)
+                                        onClicked: mainWindow.setPrimaryArea(modelData.id)
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    Button {
+                                        text: "Edit"
+                                        Layout.fillWidth: true
+                                        onClicked: mainWindow.beginEditing(modelData)
+                                    }
+
+                                    Button {
+                                        text: "Delete"
+                                        Layout.fillWidth: true
+                                        onClicked: mainWindow.removeArea(modelData.id)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
 
-            Button {
-                text: "Back"
-                onClicked: huntingAreasSettingsPage.closeRequested()
+                Button {
+                    text: "Back"
+                    Layout.fillWidth: true
+                    onClicked: huntingAreasSettingsPage.closeRequested()
+                }
             }
         }
     }

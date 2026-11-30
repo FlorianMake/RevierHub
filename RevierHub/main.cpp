@@ -24,6 +24,7 @@
 #include "sessionmanager.hpp"
 #include "trailmanager.hpp"
 #include "weathermanager.hpp"
+#include "windowinsets.hpp"
 
 #include "Database/databasemanager.hpp"
 
@@ -184,6 +185,7 @@ int main(int argc, char *argv[])
 
     GetLiveLocation liveLocation;
     WeatherManager weather;
+    WindowInsets windowInsets;
 
     // Also try setting QT_PLUGIN_PATH env var
     qputenv("QT_PLUGIN_PATH", libDir.toUtf8());
@@ -241,6 +243,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(
         "weather",
         &weather);
+    engine.rootContext()->setContextProperty(
+        "windowInsets",
+        &windowInsets);
     engine.rootContext()->setContextProperty(
         "database",
         db);

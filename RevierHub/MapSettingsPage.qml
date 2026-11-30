@@ -14,151 +14,162 @@ Item {
         id: settingsPanel
         x: 30
         y: 30
-        width: settingsColumn.implicitWidth + 32
-        height: settingsColumn.implicitHeight + 32
+        width: Math.min(parent.width - 60, 420)
+        height: Math.min(parent.height - 60, 700)
         radius: 12
         color: "#E6F3EDE0"
         border.color: "#8066584A"
         border.width: 1
 
-        ColumnLayout {
-            id: settingsColumn
+        ScrollView {
+            id: settingsScrollView
             anchors.fill: parent
             anchors.margins: 16
-            spacing: 5
+            clip: true
+            contentWidth: availableWidth
 
-            Text {
-                text: "Map settings"
-            }
+            ColumnLayout {
+                id: settingsColumn
+                width: settingsScrollView.availableWidth
+                spacing: 8
 
-            RowLayout {
-                Text {
-                    text: "Map styles"
+                Label {
+                    text: "Map settings"
+                    font.bold: true
                 }
 
-                ComboBox {
-                    id: mapStyleComboBox
+                RowLayout {
+                    Layout.fillWidth: true
 
-                    Layout.leftMargin: 20
-                    Layout.preferredWidth: 120
-                    Layout.preferredHeight: 80
+                    Label {
+                        text: "Map style"
+                    }
 
-                    model: ["Satellite", "Hunting", "Sepia"]
-                    currentIndex: mainWindow.mapStyle
-                    onActivated: mainWindow.updateStyle(currentIndex)
-                }
-            }
+                    ComboBox {
+                        id: mapStyleComboBox
 
-            Label {
-                visible: mainWindow.mapStyle === 1
-                text: "Hunting map details"
-                font.bold: true
-            }
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 48
 
-            Switch {
-                visible: mainWindow.mapStyle === 1
-                text: "Show street names"
-                checked: mainWindow.showStreetNames
-                onToggled: viewSettings.showStreetNames = checked
-            }
-
-            Switch {
-                visible: mainWindow.mapStyle === 1
-                text: "Show contour lines"
-                checked: mainWindow.showContourLines
-                onToggled: viewSettings.showContourLines = checked
-            }
-
-            Label {
-                text: "Distance rings"
-                font.bold: true
-            }
-
-            Switch {
-                text: "Show distance rings"
-                checked: mainWindow.showDistanceRings
-                onToggled: viewSettings.showDistanceRings = checked
-            }
-
-            GridLayout {
-                visible: mainWindow.showDistanceRings
-                columns: 3
-
-                CheckBox {
-                    text: "40 m"
-                    checked: mainWindow.showDistanceRing40
-                    onToggled: viewSettings.showDistanceRing40 = checked
+                        model: ["Satellite", "Hunting", "Sepia"]
+                        currentIndex: mainWindow.mapStyle
+                        onActivated: mainWindow.updateStyle(currentIndex)
+                    }
                 }
 
-                CheckBox {
-                    text: "50 m"
-                    checked: mainWindow.showDistanceRing50
-                    onToggled: viewSettings.showDistanceRing50 = checked
+                Label {
+                    visible: mainWindow.mapStyle === 1
+                    text: "Hunting map details"
+                    font.bold: true
                 }
 
-                CheckBox {
-                    text: "75 m"
-                    checked: mainWindow.showDistanceRing75
-                    onToggled: viewSettings.showDistanceRing75 = checked
+                Switch {
+                    visible: mainWindow.mapStyle === 1
+                    text: "Show street names"
+                    checked: mainWindow.showStreetNames
+                    onToggled: viewSettings.showStreetNames = checked
                 }
 
-                CheckBox {
-                    text: "100 m"
-                    checked: mainWindow.showDistanceRing100
-                    onToggled: viewSettings.showDistanceRing100 = checked
+                Switch {
+                    visible: mainWindow.mapStyle === 1
+                    text: "Show contour lines"
+                    checked: mainWindow.showContourLines
+                    onToggled: viewSettings.showContourLines = checked
                 }
 
-                CheckBox {
-                    text: "150 m"
-                    checked: mainWindow.showDistanceRing150
-                    onToggled: viewSettings.showDistanceRing150 = checked
+                Label {
+                    text: "Distance rings"
+                    font.bold: true
                 }
 
-                CheckBox {
-                    text: "200 m"
-                    checked: mainWindow.showDistanceRing200
-                    onToggled: viewSettings.showDistanceRing200 = checked
+                Switch {
+                    text: "Show distance rings"
+                    checked: mainWindow.showDistanceRings
+                    onToggled: viewSettings.showDistanceRings = checked
                 }
 
-                CheckBox {
-                    text: "300 m"
-                    checked: mainWindow.showDistanceRing300
-                    onToggled: viewSettings.showDistanceRing300 = checked
+                GridLayout {
+                    visible: mainWindow.showDistanceRings
+                    Layout.fillWidth: true
+                    columns: 3
+
+                    CheckBox {
+                        text: "40 m"
+                        checked: mainWindow.showDistanceRing40
+                        onToggled: viewSettings.showDistanceRing40 = checked
+                    }
+
+                    CheckBox {
+                        text: "50 m"
+                        checked: mainWindow.showDistanceRing50
+                        onToggled: viewSettings.showDistanceRing50 = checked
+                    }
+
+                    CheckBox {
+                        text: "75 m"
+                        checked: mainWindow.showDistanceRing75
+                        onToggled: viewSettings.showDistanceRing75 = checked
+                    }
+
+                    CheckBox {
+                        text: "100 m"
+                        checked: mainWindow.showDistanceRing100
+                        onToggled: viewSettings.showDistanceRing100 = checked
+                    }
+
+                    CheckBox {
+                        text: "150 m"
+                        checked: mainWindow.showDistanceRing150
+                        onToggled: viewSettings.showDistanceRing150 = checked
+                    }
+
+                    CheckBox {
+                        text: "200 m"
+                        checked: mainWindow.showDistanceRing200
+                        onToggled: viewSettings.showDistanceRing200 = checked
+                    }
+
+                    CheckBox {
+                        text: "300 m"
+                        checked: mainWindow.showDistanceRing300
+                        onToggled: viewSettings.showDistanceRing300 = checked
+                    }
+
+                    CheckBox {
+                        text: "500 m"
+                        checked: mainWindow.showDistanceRing500
+                        onToggled: viewSettings.showDistanceRing500 = checked
+                    }
                 }
 
-                CheckBox {
-                    text: "500 m"
-                    checked: mainWindow.showDistanceRing500
-                    onToggled: viewSettings.showDistanceRing500 = checked
+                Switch {
+                    text: "Show information overlay"
+                    checked: mainWindow.showWeatherOverlay
+                    onToggled: viewSettings.showWeatherOverlay = checked
                 }
-            }
 
-            Switch {
-                text: "Show information overlay"
-                checked: mainWindow.showWeatherOverlay
-                onToggled: viewSettings.showWeatherOverlay = checked
-            }
+                Label {
+                    text: "Position indicators"
+                    font.bold: true
+                }
 
-            Label {
-                text: "Position indicators"
-                font.bold: true
-            }
+                Switch {
+                    text: "Show field of view"
+                    checked: mainWindow.showFieldOfView
+                    onToggled: viewSettings.showFieldOfView = checked
+                }
 
-            Switch {
-                text: "Show field of view"
-                checked: mainWindow.showFieldOfView
-                onToggled: viewSettings.showFieldOfView = checked
-            }
+                Switch {
+                    text: "Show wind indicator"
+                    checked: mainWindow.showWindIndicator
+                    onToggled: viewSettings.showWindIndicator = checked
+                }
 
-            Switch {
-                text: "Show wind indicator"
-                checked: mainWindow.showWindIndicator
-                onToggled: viewSettings.showWindIndicator = checked
-            }
-
-            Button {
-                text: "Back"
-                onClicked: mapSettingsPage.closeRequested()
+                Button {
+                    text: "Back"
+                    Layout.fillWidth: true
+                    onClicked: mapSettingsPage.closeRequested()
+                }
             }
         }
     }
