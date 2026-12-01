@@ -147,14 +147,18 @@ ApplicationWindow {
     property bool drawingArea: false
     property bool drawingMapNavigation: false
     property bool editingArea: false
+    property bool editingMapNavigation: false
     property bool areaInteractionActive: drawingArea || editingArea
     property int selectedAreaId: -1
     property int draftAreaId: -1
     property var draftAreaPoints: []
     property var editedAreaPoints: []
+    property int draggedVertexIndex: -1
+    property var draggedVertexCoordinate: null
+    property bool draggedVertexOverTrash: false
+    property bool addingEditedVertex: false
     property int areaSettingsRevision: 0
     property int minimumDraftPointDistance: 50
-    property int vertexCollapseDistance: 10
     onMapStyleChanged: applyMapStyle()
     onShowContourLinesChanged: applyMapStyle()
     onShowStreetNamesChanged: applyMapStyle()
@@ -222,8 +226,11 @@ ApplicationWindow {
         draftAreaId = database.createHuntingAreaDraft("Unfinished hunting area")
         if (draftAreaId < 0)
             return
+        while (menuStack.depth > 1)
+            menuStack.pop()
         drawingArea = true
         editingArea = false
+        editingMapNavigation = false
         selectedAreaId = -1
         draftAreaPoints = []
         drawingMapNavigation = false
@@ -332,44 +339,46 @@ ApplicationWindow {
     }
 
     function beginEditing(area) {
+        while (menuStack.depth > 1)
+            menuStack.pop()
         selectedAreaId = area.id
         editedAreaPoints = area.points.slice()
         drawingArea = false
         editingArea = true
+        editingMapNavigation = false
+        addingEditedVertex = false
         viewSettings.repositioningEnabled = false
     }
 
     function moveEditedPoint(index, coordinate) {
         if (!editingArea || index < 0 || index >= editedAreaPoints.length)
-            return false
+            return
+        if (!coordinate.isValid)
+            return
         var points = editedAreaPoints.slice()
-        var candidatePosition = map.fromCoordinate(coordinate)
-        for (var pointIndex = 0; pointIndex < points.length; ++pointIndex) {
-            if (pointIndex === index)
-                continue
-            var existingPosition = map.fromCoordinate(points[pointIndex])
-            if (Math.hypot(candidatePosition.x - existingPosition.x,
-                           candidatePosition.y - existingPosition.y)
-                    <= vertexCollapseDistance) {
-                if (points.length <= 3)
-                    return false
-                points.splice(index, 1)
-                editedAreaPoints = points
-                return true
-            }
-        }
         points[index] = coordinate
         editedAreaPoints = points
-        return false
+    }
+
+    function removeEditedPoint(index) {
+        if (!editingArea || index < 0 || index >= editedAreaPoints.length
+                || editedAreaPoints.length <= 3)
+            return
+        var points = editedAreaPoints.slice()
+        points.splice(index, 1)
+        editedAreaPoints = points
     }
 
     function insertEditedPoint(afterIndex, coordinate) {
         editedAreaPoints = insertPoint(editedAreaPoints, afterIndex, coordinate)
+        addingEditedVertex = false
     }
 
     function saveEdit() {
         if (database.updateHuntingAreaVertices(selectedAreaId, editedAreaPoints)) {
             editingArea = false
+            editingMapNavigation = false
+            addingEditedVertex = false
             selectedAreaId = -1
             editedAreaPoints = []
         }
@@ -377,6 +386,8 @@ ApplicationWindow {
 
     function cancelEdit() {
         editingArea = false
+        editingMapNavigation = false
+        addingEditedVertex = false
         selectedAreaId = -1
         editedAreaPoints = []
     }
@@ -719,6 +730,7 @@ ApplicationWindow {
         MapItemView {
             model: mainWindow.drawingArea ? mainWindow.draftAreaPoints
                                           : mainWindow.editingArea
+                                            && !mainWindow.editingMapNavigation
                                             ? mainWindow.editedAreaPoints : []
 
             delegate: MapQuickItem {
@@ -726,6 +738,7 @@ ApplicationWindow {
                 required property int index
                 required property var modelData
                 coordinate: modelData
+                z: mainWindow.draggedVertexIndex === index ? 100 : 10
                 anchorPoint.x: handle.width / 2
                 anchorPoint.y: handle.height / 2
 
@@ -734,44 +747,103 @@ ApplicationWindow {
                     width: 32
                     height: 32
                     radius: width / 2
-                    color: "#FF9800"
+                    color: mainWindow.draggedVertexIndex === vertexHandle.index
+                           ? "#888888" : "#FF9800"
                     border.color: "white"
                     border.width: 2
 
                     DragHandler {
                         id: vertexDrag
                         target: null
-                        grabPermissions: PointerHandler.CanTakeOverFromAnything
-                        property point startPosition
-                        property bool vertexRemoved: false
+                        grabPermissions: PointerHandler.TakeOverForbidden
                         onActiveChanged: {
                             if (active) {
-                                startPosition = map.fromCoordinate(vertexHandle.coordinate)
-                                vertexRemoved = false
+                                if (mainWindow.editingArea) {
+                                    mainWindow.draggedVertexIndex = vertexHandle.index
+                                    mainWindow.draggedVertexCoordinate =
+                                            vertexHandle.coordinate
+                                    mainWindow.draggedVertexOverTrash = false
+                                }
+                            } else if (mainWindow.editingArea
+                                       && mainWindow.draggedVertexIndex
+                                          === vertexHandle.index) {
+                                if (mainWindow.draggedVertexOverTrash)
+                                    mainWindow.removeEditedPoint(
+                                                vertexHandle.index)
+                                else
+                                    mainWindow.moveEditedPoint(
+                                                vertexHandle.index,
+                                                mainWindow.draggedVertexCoordinate)
+                                mainWindow.draggedVertexIndex = -1
+                                mainWindow.draggedVertexCoordinate = null
+                                mainWindow.draggedVertexOverTrash = false
                             }
                         }
 
-                        onTranslationChanged: {
-                            if (!active || vertexRemoved)
+                        onCentroidChanged: {
+                            if (!active)
                                 return
-                            var position = Qt.point(startPosition.x + translation.x,
-                                                    startPosition.y + translation.y)
+                            var position = map.mapFromItem(
+                                        handle,
+                                        centroid.position.x,
+                                        centroid.position.y)
                             var coordinate = map.toCoordinate(position)
+                            if (!coordinate.isValid)
+                                return
                             if (mainWindow.drawingArea)
                                 mainWindow.moveDraftPoint(vertexHandle.index, coordinate)
-                            else if (mainWindow.moveEditedPoint(
-                                         vertexHandle.index, coordinate))
-                                vertexRemoved = true
+                            else if (mainWindow.editingArea) {
+                                mainWindow.draggedVertexCoordinate = coordinate
+                                if (!mainWindow.editingMapNavigation) {
+                                    var trashPosition = map.mapToItem(
+                                                vertexTrashZone,
+                                                position.x,
+                                                position.y)
+                                    mainWindow.draggedVertexOverTrash =
+                                            trashPosition.x >= 0
+                                            && trashPosition.x <= vertexTrashZone.width
+                                            && trashPosition.y >= 0
+                                            && trashPosition.y <= vertexTrashZone.height
+                                } else {
+                                    mainWindow.draggedVertexOverTrash = false
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
+        MapQuickItem {
+            coordinate: mainWindow.draggedVertexCoordinate
+                       || QtPositioning.coordinate(0, 0)
+            anchorPoint.x: draggedHandle.width / 2
+            anchorPoint.y: draggedHandle.height / 2
+            visible: mainWindow.editingArea
+                     && mainWindow.draggedVertexIndex >= 0
+                     && mainWindow.draggedVertexCoordinate
+                     && mainWindow.draggedVertexCoordinate.isValid
+
+            sourceItem: Rectangle {
+                id: draggedHandle
+                width: 32
+                height: 32
+                radius: width / 2
+                color: "#888888"
+                border.color: "white"
+                border.width: 2
+                opacity: 0.85
+            }
+        }
+
         MapItemView {
-            model: mainWindow.drawingArea ? mainWindow.edgeHandles(mainWindow.draftAreaPoints)
-                                          : mainWindow.editingArea
-                                            ? mainWindow.edgeHandles(mainWindow.editedAreaPoints) : []
+            model: mainWindow.drawingArea
+                   ? mainWindow.edgeHandles(mainWindow.draftAreaPoints)
+                   : mainWindow.editingArea
+                     && !mainWindow.editingMapNavigation
+                     && mainWindow.addingEditedVertex
+                     ? mainWindow.edgeHandles(mainWindow.editedAreaPoints) : []
+            visible: mainWindow.draggedVertexIndex < 0
 
             delegate: MapQuickItem {
                 required property var modelData
@@ -819,7 +891,8 @@ ApplicationWindow {
         DragHandler {
             id: drag
             target: null
-            enabled: !mainWindow.editingArea
+            enabled: (!mainWindow.editingArea
+                      || mainWindow.editingMapNavigation)
                      && (!mainWindow.drawingArea || mainWindow.drawingMapNavigation)
             onTranslationChanged: (delta) => map.pan(-delta.x, -delta.y)
             onActiveChanged: {
@@ -895,11 +968,12 @@ ApplicationWindow {
     Rectangle {
         id: areaWorkflow
         z: 10
-        visible: mainWindow.drawingArea || mainWindow.editingArea
+        visible: mainWindow.drawingArea
         anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 12
-        width: Math.min(parent.width - 24, 420)
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        width: Math.min(parent.width - 24, 260)
         height: workflowColumn.implicitHeight + 20
         radius: 8
         color: "#EE202020"
@@ -908,14 +982,16 @@ ApplicationWindow {
             id: workflowColumn
             anchors.fill: parent
             anchors.margins: 10
-            spacing: 8
+            spacing: 6
 
             Label {
                 text: mainWindow.drawingArea
                       ? mainWindow.drawingMapNavigation
                         ? "Move the map, then continue drawing"
                         : "Draw area: tap the map to add vertices"
-                      : "Edit area: drag vertices to adjust"
+                      : mainWindow.editingMapNavigation
+                        ? "Move the map, then continue editing"
+                        : "Edit area: drag vertices to adjust"
                 color: "white"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -945,19 +1021,25 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
             }
 
-            GridLayout {
-                columns: 2
-                columnSpacing: 8
-                rowSpacing: 8
+            ColumnLayout {
                 Layout.fillWidth: true
+                spacing: 6
 
                 Button {
-                    visible: mainWindow.drawingArea
-                    text: mainWindow.drawingMapNavigation ? "Continue drawing" : "Move map"
+                    visible: mainWindow.drawingArea || mainWindow.editingArea
+                    text: mainWindow.drawingArea
+                          ? mainWindow.drawingMapNavigation
+                            ? "Continue drawing" : "Move map"
+                          : mainWindow.editingMapNavigation
+                            ? "Continue editing" : "Move map"
                     Layout.fillWidth: true
                     onClicked: {
-                        mainWindow.drawingMapNavigation
-                                = !mainWindow.drawingMapNavigation
+                        if (mainWindow.drawingArea)
+                            mainWindow.drawingMapNavigation
+                                    = !mainWindow.drawingMapNavigation
+                        else
+                            mainWindow.editingMapNavigation
+                                    = !mainWindow.editingMapNavigation
                     }
                 }
 
@@ -989,6 +1071,238 @@ ApplicationWindow {
                                : mainWindow.saveEdit()
                 }
             }
+        }
+    }
+
+    Rectangle {
+        id: editActionBar
+        parent: Overlay.overlay
+        z: 12
+        visible: mainWindow.editingArea && windowInsets.ready
+        anchors.left: parent.left
+        anchors.leftMargin: windowInsets.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: windowInsets.bottom + 15
+        height: 84
+        color: "transparent"
+    }
+
+    Rectangle {
+        id: vertexTrashZone
+        parent: editActionBar
+        visible: mainWindow.editingArea
+        x: vertexAddZone.x + vertexAddZone.width
+        y: parent.height - height - 10
+        width: 48
+        height: 60
+        radius: 10
+        opacity: mainWindow.editingMapNavigation ? 0.45 : 1
+        color: mainWindow.draggedVertexOverTrash
+               ? "#C62828" : "#6D2C2C"
+        border.color: "#FFB0B0"
+        border.width: 1
+
+        Rectangle {
+            width: 22
+            height: 28
+            radius: 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 18
+            color: "#F2F2F2"
+
+            Rectangle {
+                width: 28
+                height: 4
+                radius: 2
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: -5
+                color: "#F2F2F2"
+            }
+
+            Rectangle {
+                width: 3
+                height: 18
+                anchors.centerIn: parent
+                color: "#6D2C2C"
+            }
+        }
+    }
+
+    Rectangle {
+        id: vertexAddZone
+        parent: editActionBar
+        visible: mainWindow.editingArea
+        x: 16
+        y: parent.height - height - 10
+        width: 48
+        height: 60
+        radius: 10
+        opacity: mainWindow.editingMapNavigation ? 0.45 : 1
+        color: mainWindow.addingEditedVertex ? "#2E7D32" : "#315F3A"
+        border.color: "#B8E0BD"
+        border.width: 1
+
+        Rectangle {
+            width: 28
+            height: 8
+            radius: 4
+            anchors.centerIn: parent
+            color: "#F2F2F2"
+        }
+
+        Rectangle {
+            width: 8
+            height: 28
+            radius: 4
+            anchors.centerIn: parent
+            color: "#F2F2F2"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: !mainWindow.editingMapNavigation
+            onClicked: mainWindow.addingEditedVertex
+                      = !mainWindow.addingEditedVertex
+        }
+    }
+
+    Rectangle {
+        id: editNavigationButton
+        parent: editActionBar
+        visible: mainWindow.editingArea
+        x: vertexTrashZone.x + vertexTrashZone.width + 48
+        y: (parent.height - height) / 2
+        width: 48
+        height: 60
+        radius: 10
+        color: mainWindow.editingMapNavigation ? "#315F3A" : "#4D5963"
+        border.color: mainWindow.editingMapNavigation ? "#B8E0BD" : "#C7D0D6"
+        border.width: 1
+
+        Rectangle {
+            width: 28
+            height: 4
+            radius: 2
+            anchors.centerIn: parent
+            color: "#F2F2F2"
+        }
+
+        Rectangle {
+            width: 14
+            height: 4
+            radius: 2
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: -11
+            rotation: 45
+            color: "#F2F2F2"
+        }
+
+        Rectangle {
+            width: 14
+            height: 4
+            radius: 2
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: 11
+            rotation: -45
+            color: "#F2F2F2"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                mainWindow.editingMapNavigation
+                        = !mainWindow.editingMapNavigation
+                mainWindow.addingEditedVertex = false
+            }
+        }
+    }
+
+    Rectangle {
+        id: cancelEditButton
+        parent: editActionBar
+        visible: mainWindow.editingArea
+        x: saveEditButton.x + saveEditButton.width
+        y: (parent.height - height) / 2
+        width: 48
+        height: 60
+        radius: 10
+        color: "#6D2C2C"
+        border.color: "#FFB0B0"
+        border.width: 1
+
+        Rectangle {
+            width: 28
+            height: 4
+            radius: 2
+            anchors.centerIn: parent
+            rotation: 45
+            color: "#F2F2F2"
+        }
+
+        Rectangle {
+            width: 28
+            height: 4
+            radius: 2
+            anchors.centerIn: parent
+            rotation: -45
+            color: "#F2F2F2"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: mainWindow.cancelEdit()
+        }
+    }
+
+    Rectangle {
+        id: saveEditButton
+        parent: editActionBar
+        visible: mainWindow.editingArea
+        x: editNavigationButton.x + editNavigationButton.width + 48
+        y: (parent.height - height) / 2
+        width: 48
+        height: 60
+        radius: 10
+        color: mainWindow.editedAreaPoints.length >= 3
+               ? "#315F3A" : "#59615B"
+        border.color: "#B8E0BD"
+        border.width: 1
+        opacity: mainWindow.editedAreaPoints.length >= 3 ? 1 : 0.55
+
+        Rectangle {
+            width: 24
+            height: 28
+            radius: 3
+            anchors.centerIn: parent
+            color: "#F2F2F2"
+
+            Rectangle {
+                width: 14
+                height: 5
+                anchors.top: parent.top
+                anchors.topMargin: 4
+                anchors.horizontalCenter: parent.horizontalCenter
+                color: "#315F3A"
+            }
+
+            Rectangle {
+                width: 10
+                height: 10
+                radius: 5
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 4
+                anchors.horizontalCenter: parent.horizontalCenter
+                color: "#315F3A"
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: mainWindow.editedAreaPoints.length >= 3
+            onClicked: mainWindow.saveEdit()
         }
     }
 
@@ -1134,6 +1448,7 @@ ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         visible: menuStack.depth <= 1
+                 && !mainWindow.drawingArea
 
         Item {
             id: repositionButton

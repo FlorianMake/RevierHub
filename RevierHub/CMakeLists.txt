@@ -26,7 +26,8 @@ endforeach()
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub/app")
 foreach(javaSource
         LocationTrackingService.java
-        OrientationProvider.java)
+        OrientationProvider.java
+        WindowInsetsProvider.java)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/android/src/com/revierhub/app/${javaSource}"
         "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub/app/${javaSource}"
@@ -47,6 +48,7 @@ qt_add_qml_module(appRevierHub
     SOURCES weathermanager.hpp weathermanager.cpp
     SOURCES
     SOURCES Database/databasemanager.hpp Database/databasemanager.cpp
+    SOURCES windowinsets.hpp windowinsets.cpp
     SOURCES trailmanager.hpp trailmanager.cpp
     RESOURCES resources.qrc
 
