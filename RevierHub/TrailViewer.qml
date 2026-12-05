@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtLocation
 import QtPositioning
 import QtQuick.Dialogs
+import "traildensity.js" as TrailDensity
 
 ApplicationWindow {
     id: window
@@ -41,56 +42,15 @@ ApplicationWindow {
                 Layout.preferredWidth: 340
             }
 
-            RowLayout {
-                Label {
-                    text: "Cluster size (m)"
-                    Layout.fillWidth: true
-                }
-                SpinBox {
-                    id: clusterSize
-                    from: 5
-                    to: 500
-                    value: viewerModel.clusterSizeMeters
-                    editable: true
-                    onValueModified: viewerModel.clusterSizeMeters = value
-                }
-            }
-
-            RowLayout {
-                Label {
-                    text: "Minimum sessions"
-                    Layout.fillWidth: true
-                }
-                SpinBox {
-                    id: clusterSessions
-                    from: 1
-                    to: 1000
-                    value: viewerModel.minimumClusterSessions
-                    editable: true
-                    onValueModified: viewerModel.minimumClusterSessions = value
-                }
-            }
-
-            RowLayout {
-                Label {
-                    text: "Maximum neighbor distance (m)"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                }
-                SpinBox {
-                    from: 5
-                    to: 500
-                    value: window.trailConnectionDistanceMeters
-                    editable: true
-                    onValueModified:
-                        window.trailConnectionDistanceMeters = value
-                }
-            }
-
-            Label {
-                text: "Each cell connects to its two nearest neighbors within this distance."
+            TrailDensitySettings {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
+                clusterSize: viewerModel.clusterSizeMeters
+                minimumSessions: viewerModel.minimumClusterSessions
+                connectionDistance: window.trailConnectionDistanceMeters
+                onClusterSizeEdited: viewerModel.clusterSize = value
+                onMinimumSessionsEdited: viewerModel.minimumClusterSessions = value
+                onConnectionDistanceEdited:
+                    window.trailConnectionDistanceMeters = value
             }
 
             Button {
@@ -164,7 +124,7 @@ ApplicationWindow {
             delegate: MapPolyline {
                 required property var modelData
                 path: modelData.path
-                line.color: window.clusterColor(modelData.category)
+                line.color: TrailDensity.densityColor(modelData.category)
                 line.width: 6
                 opacity: 0.55
             }
@@ -362,70 +322,15 @@ ApplicationWindow {
         map.zoomLevel = 15
     }
 
-    function clusterColor(category) {
-        var colors = [
-            "#B7D7A8",
-            "#7FB77E",
-            "#4F9D69",
-            "#2F6F4E",
-            "#174A35"
-        ]
-        return colors[Math.max(0, Math.min(colors.length - 1, category))]
+    function trailDensityCoordinate(latitude, longitude) {
+        return QtPositioning.coordinate(latitude, longitude)
     }
 
     function updateTrailDensityLines() {
-        var cells = viewerModel.clusters
-        var lines = []
-        var seen = {}
-        var maximumDistance = trailConnectionDistanceMeters
-
-        for (var i = 0; i < cells.length; ++i) {
-            var origin = cells[i]
-            var originCoordinate = QtPositioning.coordinate(
-                        origin.latitude, origin.longitude)
-            var neighbors = []
-
-            for (var j = 0; j < cells.length; ++j) {
-                if (i === j)
-                    continue
-
-                var neighbor = cells[j]
-                var neighborCoordinate = QtPositioning.coordinate(
-                            neighbor.latitude, neighbor.longitude)
-                var distance = originCoordinate.distanceTo(neighborCoordinate)
-                if (distance <= maximumDistance) {
-                    neighbors.push({
-                        index: j,
-                        distance: distance,
-                        coordinate: neighborCoordinate,
-                        category: neighbor.category
-                    })
-                }
-            }
-
-            neighbors.sort(function(a, b) {
-                return a.distance - b.distance
-            })
-
-            for (var neighborIndex = 0;
-                 neighborIndex < Math.min(2, neighbors.length);
-                 ++neighborIndex) {
-                var next = neighbors[neighborIndex]
-                var firstIndex = Math.min(i, next.index)
-                var secondIndex = Math.max(i, next.index)
-                var key = firstIndex + ":" + secondIndex
-                if (seen[key])
-                    continue
-
-                seen[key] = true
-                lines.push({
-                    path: [originCoordinate, next.coordinate],
-                    category: Math.min(origin.category, next.category)
-                })
-            }
-        }
-
-        trailDensityLines = lines
+        trailDensityLines = TrailDensity.buildLines(
+                    viewerModel.clusters,
+                    trailConnectionDistanceMeters,
+                    trailDensityCoordinate)
     }
 
     Connections {

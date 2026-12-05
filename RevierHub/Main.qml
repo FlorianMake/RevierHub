@@ -4,6 +4,7 @@ import QtLocation
 import QtPositioning
 import QtQuick.Layouts
 import QtCore
+import "traildensity.js" as TrailDensity
 
 // import "menues"
 
@@ -702,7 +703,7 @@ ApplicationWindow {
             delegate: MapPolyline {
                 required property var modelData
                 path: modelData.path
-                line.color: mainWindow.trailDensityColor(modelData.category)
+                line.                line.color: TrailDensity.densityColor(modelData.category)
                 line.width: 6
                 opacity: 0.55
             }
@@ -1422,70 +1423,15 @@ ApplicationWindow {
         viewSettings.mapStyle = styleIndex
     }
 
-    function trailDensityColor(category) {
-        var colors = [
-            "#B7D7A8",
-            "#7FB77E",
-            "#4F9D69",
-            "#2F6F4E",
-            "#174A35"
-        ]
-        return colors[Math.max(0, Math.min(colors.length - 1, category))]
+    function trailDensityCoordinate(latitude, longitude) {
+        return QtPositioning.coordinate(latitude, longitude)
     }
 
     function updateTrailDensityLines() {
-        var cells = trailDensityCells
-        var lines = []
-        var seen = {}
-        var maximumDistance = trailConnectionDistanceMeters
-
-        for (var i = 0; i < cells.length; ++i) {
-            var origin = cells[i]
-            var originCoordinate = QtPositioning.coordinate(
-                        origin.latitude, origin.longitude)
-            var neighbors = []
-
-            for (var j = 0; j < cells.length; ++j) {
-                if (i === j)
-                    continue
-
-                var neighbor = cells[j]
-                var neighborCoordinate = QtPositioning.coordinate(
-                            neighbor.latitude, neighbor.longitude)
-                var distance = originCoordinate.distanceTo(neighborCoordinate)
-                if (distance <= maximumDistance) {
-                    neighbors.push({
-                        index: j,
-                        distance: distance,
-                        coordinate: neighborCoordinate,
-                        category: neighbor.category
-                    })
-                }
-            }
-
-            neighbors.sort(function(a, b) {
-                return a.distance - b.distance
-            })
-
-            for (var neighborIndex = 0;
-                 neighborIndex < Math.min(2, neighbors.length);
-                 ++neighborIndex) {
-                var next = neighbors[neighborIndex]
-                var firstIndex = Math.min(i, next.index)
-                var secondIndex = Math.max(i, next.index)
-                var key = firstIndex + ":" + secondIndex
-                if (seen[key])
-                    continue
-
-                seen[key] = true
-                lines.push({
-                    path: [originCoordinate, next.coordinate],
-                    category: Math.min(origin.category, next.category)
-                })
-            }
-        }
-
-        trailDensityLines = lines
+        trailDensityLines = TrailDensity.buildLines(
+                    trailDensityCells,
+                    trailConnectionDistanceMeters,
+                    trailDensityCoordinate)
     }
 
     function applyMapStyle() {

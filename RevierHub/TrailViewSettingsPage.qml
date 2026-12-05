@@ -43,63 +43,17 @@ Item {
                 Layout.fillWidth: true
             }
 
-            RowLayout {
+            TrailDensitySettings {
                 Layout.fillWidth: true
-
-                Label {
-                    text: "Cluster size (m)"
-                    Layout.fillWidth: true
-                }
-
-                SpinBox {
-                    from: 5
-                    to: 500
-                    editable: true
-                    value: databaseManager.trailClusterSizeMeters
-                    onValueModified: databaseManager.trailClusterSizeMeters = value
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-
-                Label {
-                    text: "Minimum sessions"
-                    Layout.fillWidth: true
-                }
-
-                SpinBox {
-                    from: 1
-                    to: 1000
-                    editable: true
-                    value: databaseManager.trailMinimumSessions
-                    onValueModified: databaseManager.trailMinimumSessions = value
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-
-                Label {
-                    text: "Maximum neighbor distance (m)"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                }
-
-                SpinBox {
-                    from: 5
-                    to: 500
-                    editable: true
-                    value: viewSettings.trailConnectionDistanceMeters
-                    onValueModified:
-                        viewSettings.trailConnectionDistanceMeters = value
-                }
-            }
-
-            Label {
-                text: "Each cell connects to its two nearest neighbors within this distance."
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
+                clusterSize: databaseManager.trailClusterSizeMeters
+                minimumSessions: databaseManager.trailMinimumSessions
+                connectionDistance: viewSettings.trailConnectionDistanceMeters
+                onClusterSizeEdited:
+                    databaseManager.trailClusterSizeMeters = value
+                onMinimumSessionsEdited:
+                    databaseManager.trailMinimumSessions = value
+                onConnectionDistanceEdited:
+                    viewSettings.trailConnectionDistanceMeters = value
             }
 
             Button {
