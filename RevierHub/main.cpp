@@ -40,6 +40,15 @@ void startLocationTrackingService()
         "(Landroid/content/Context;)V",
         QNativeInterface::QAndroidApplication::context());
 }
+
+void stopLocationTrackingService()
+{
+    QJniObject::callStaticMethod<void>(
+        "com/revierhub/app/LocationTrackingService",
+        "stop",
+        "(Landroid/content/Context;)V",
+        QNativeInterface::QAndroidApplication::context());
+}
 #endif
 
 QStringList installHuntingStyles()
@@ -136,6 +145,15 @@ int main(int argc, char *argv[])
                 qDebug() << "Location permission denied";
             }
         });
+
+#ifdef Q_OS_ANDROID
+    QObject::connect(
+        &app,
+        &QCoreApplication::aboutToQuit,
+        []() {
+            stopLocationTrackingService();
+        });
+#endif
 
     DatabaseManager* db = new DatabaseManager(&app);
     if (!db->init()) {

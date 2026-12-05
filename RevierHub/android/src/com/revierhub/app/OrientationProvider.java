@@ -37,6 +37,15 @@ public final class OrientationProvider implements SensorEventListener {
         }
     }
 
+    public static void stop() {
+        if (instance == null) {
+            return;
+        }
+
+        instance.sensorManager.unregisterListener(instance);
+        instance = null;
+    }
+
     public static double heading(Context context) {
         return context.getSharedPreferences(STATE_PREFERENCES, Context.MODE_PRIVATE)
             .getFloat(KEY_HEADING, Float.NaN);

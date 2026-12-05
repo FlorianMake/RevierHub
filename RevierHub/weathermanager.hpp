@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QGeoCoordinate>
+#include <QString>
 
 class QNetworkAccessManager;
 class QTimer;
@@ -16,6 +17,10 @@ class WeatherManager : public QObject
     Q_PROPERTY(double windDirection READ windDirection NOTIFY weatherChanged)
     Q_PROPERTY(int precipitationProbability READ precipitationProbability NOTIFY weatherChanged)
     Q_PROPERTY(double precipitation READ precipitation NOTIFY weatherChanged)
+    Q_PROPERTY(QString sunrise READ sunrise NOTIFY weatherChanged)
+    Q_PROPERTY(QString sunset READ sunset NOTIFY weatherChanged)
+    Q_PROPERTY(QString dawn READ dawn NOTIFY weatherChanged)
+    Q_PROPERTY(QString dusk READ dusk NOTIFY weatherChanged)
 
 public:
     explicit WeatherManager(QObject *parent = nullptr);
@@ -25,6 +30,10 @@ public:
     double windDirection() const;
     int precipitationProbability() const;
     double precipitation() const;
+    QString sunrise() const;
+    QString sunset() const;
+    QString dawn() const;
+    QString dusk() const;
 
 public slots:
     void updateLocation(const QGeoCoordinate &coordinate);
@@ -43,6 +52,10 @@ private:
     double m_windDirection = 0.0;
     int m_precipitationProbability = 0;
     double m_precipitation = 0.0;
+    QString m_sunrise;
+    QString m_sunset;
+    QString m_dawn;
+    QString m_dusk;
 };
 
 #endif // WEATHER_MANAGER_HPP

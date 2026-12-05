@@ -7,6 +7,7 @@ Item {
 
     signal closeRequested()
     signal mapSettingsRequested()
+    signal positionIndicatorsRequested()
     signal huntingAreasRequested()
 
     Rectangle {
@@ -33,6 +34,11 @@ Item {
             Button {
                 text: "Map settings"
                 onClicked: settingsMenu.mapSettingsRequested()
+            }
+
+            Button {
+                text: "Position indicators"
+                onClicked: settingsMenu.positionIndicatorsRequested()
             }
 
             Button {

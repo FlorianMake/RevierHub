@@ -7,8 +7,10 @@ Item {
 
     required property var mainWindow
     required property var viewSettings
+    required property var databaseManager
 
     signal closeRequested()
+    property string exportMessage: ""
 
     Rectangle {
         id: settingsPanel
@@ -25,8 +27,36 @@ Item {
             id: settingsScrollView
             anchors.fill: parent
             anchors.margins: 16
+            anchors.bottomMargin: 64
             clip: true
             contentWidth: availableWidth
+
+            ScrollBar.vertical: ScrollBar {
+                id: settingsScrollBar
+
+                policy: settingsScrollView.contentItem.contentHeight
+                        > settingsScrollView.height
+                    ? ScrollBar.AlwaysOn
+                    : ScrollBar.AlwaysOff
+                width: 28
+                topPadding: 36
+                bottomPadding: 36
+                z: 3
+
+                background: Rectangle {
+                    implicitWidth: 24
+                    radius: width / 2
+                    color: "#9066584A"
+                }
+
+                contentItem: Rectangle {
+                    implicitWidth: 20
+                    radius: width / 2
+                    color: "#E05B684E"
+                    border.color: "#F0E6F3E0"
+                    border.width: 2
+                }
+            }
 
             ColumnLayout {
                 id: settingsColumn
@@ -77,99 +107,109 @@ Item {
                     onToggled: viewSettings.showContourLines = checked
                 }
 
-                Label {
-                    text: "Distance rings"
-                    font.bold: true
-                }
-
-                Switch {
-                    text: "Show distance rings"
-                    checked: mainWindow.showDistanceRings
-                    onToggled: viewSettings.showDistanceRings = checked
-                }
-
-                GridLayout {
-                    visible: mainWindow.showDistanceRings
-                    Layout.fillWidth: true
-                    columns: 3
-
-                    CheckBox {
-                        text: "40 m"
-                        checked: mainWindow.showDistanceRing40
-                        onToggled: viewSettings.showDistanceRing40 = checked
-                    }
-
-                    CheckBox {
-                        text: "50 m"
-                        checked: mainWindow.showDistanceRing50
-                        onToggled: viewSettings.showDistanceRing50 = checked
-                    }
-
-                    CheckBox {
-                        text: "75 m"
-                        checked: mainWindow.showDistanceRing75
-                        onToggled: viewSettings.showDistanceRing75 = checked
-                    }
-
-                    CheckBox {
-                        text: "100 m"
-                        checked: mainWindow.showDistanceRing100
-                        onToggled: viewSettings.showDistanceRing100 = checked
-                    }
-
-                    CheckBox {
-                        text: "150 m"
-                        checked: mainWindow.showDistanceRing150
-                        onToggled: viewSettings.showDistanceRing150 = checked
-                    }
-
-                    CheckBox {
-                        text: "200 m"
-                        checked: mainWindow.showDistanceRing200
-                        onToggled: viewSettings.showDistanceRing200 = checked
-                    }
-
-                    CheckBox {
-                        text: "300 m"
-                        checked: mainWindow.showDistanceRing300
-                        onToggled: viewSettings.showDistanceRing300 = checked
-                    }
-
-                    CheckBox {
-                        text: "500 m"
-                        checked: mainWindow.showDistanceRing500
-                        onToggled: viewSettings.showDistanceRing500 = checked
-                    }
-                }
-
                 Switch {
                     text: "Show information overlay"
                     checked: mainWindow.showWeatherOverlay
                     onToggled: viewSettings.showWeatherOverlay = checked
                 }
 
-                Label {
-                    text: "Position indicators"
-                    font.bold: true
-                }
-
-                Switch {
-                    text: "Show field of view"
-                    checked: mainWindow.showFieldOfView
-                    onToggled: viewSettings.showFieldOfView = checked
-                }
-
-                Switch {
-                    text: "Show wind indicator"
-                    checked: mainWindow.showWindIndicator
-                    onToggled: viewSettings.showWindIndicator = checked
-                }
-
                 Button {
-                    text: "Back"
+                    text: "Export tracks"
                     Layout.fillWidth: true
-                    onClicked: mapSettingsPage.closeRequested()
+                    onClicked: {
+                        var exportPath = databaseManager.exportTracks()
+                        if (exportPath.length > 0) {
+                            if (Qt.platform.os !== "android") {
+                                mapSettingsPage.exportMessage =
+                                    "The track export is ready."
+                                exportDialog.open()
+                            }
+                        } else {
+                            mapSettingsPage.exportMessage =
+                                databaseManager.lastExportError
+                            exportDialog.open()
+                        }
+                    }
                 }
+
+            }
+
+        }
+
+        Button {
+            id: scrollUpButton
+
+            visible: settingsScrollView.contentItem.contentHeight
+                    > settingsScrollView.height
+            width: 32
+            height: 32
+            anchors.right: settingsScrollView.right
+            anchors.top: settingsScrollView.top
+            z: 2
+            text: "\u25B2"
+            onClicked: {
+                settingsScrollView.contentItem.contentY = Math.max(
+                    0,
+                    settingsScrollView.contentItem.contentY
+                        - settingsScrollView.height * 0.8)
+            }
+        }
+
+        Button {
+            id: scrollDownButton
+
+            visible: scrollUpButton.visible
+            width: 32
+            height: 32
+            anchors.right: settingsScrollView.right
+            anchors.bottom: settingsScrollView.bottom
+            z: 2
+            text: "\u25BC"
+            onClicked: {
+                var maximumContentY = Math.max(
+                    0,
+                    settingsScrollView.contentItem.contentHeight
+                        - settingsScrollView.height)
+                settingsScrollView.contentItem.contentY = Math.min(
+                    maximumContentY,
+                    settingsScrollView.contentItem.contentY
+                        + settingsScrollView.height * 0.8)
+            }
+        }
+
+        Button {
+            id: mapBackButton
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.bottomMargin: 16
+            text: "Back"
+            onClicked: mapSettingsPage.closeRequested()
+        }
+    }
+
+    Dialog {
+        id: exportDialog
+        title: "Export tracks"
+        modal: true
+        anchors.centerIn: parent
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: mapSettingsPage.exportMessage
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: "OK"
+                onClicked: exportDialog.close()
             }
         }
     }
