@@ -49,7 +49,7 @@ if(ANDROID)
         URI RevierHub
         QML_FILES Main.qml SettingsMenu.qml MapSettingsPage.qml
             PositionIndicatorsSettingsPage.qml HuntingAreasSettingsPage.qml
-            TrailViewSettingsPage.qml
+            TrailViewSettingsPage.qml TrailDensitySettings.qml traildensity.js
         SOURCES getlivelocation.hpp getlivelocation.cpp
         SOURCES sessionmanager.hpp sessionmanager.cpp
         SOURCES weathermanager.hpp weathermanager.cpp
