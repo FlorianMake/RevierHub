@@ -24,6 +24,7 @@ Item {
             id: settingsScrollView
             anchors.fill: parent
             anchors.margins: 16
+            anchors.bottomMargin: 64
             clip: true
             contentWidth: availableWidth
 
@@ -115,12 +116,20 @@ Item {
                     }
                 }
 
-                Button {
-                    text: "Back"
-                    Layout.fillWidth: true
-                    onClicked: huntingAreasSettingsPage.closeRequested()
-                }
             }
+        }
+
+        Button {
+            id: huntingAreasBackButton
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.bottomMargin: 16
+            text: "Back"
+            onClicked: huntingAreasSettingsPage.closeRequested()
         }
     }
 }

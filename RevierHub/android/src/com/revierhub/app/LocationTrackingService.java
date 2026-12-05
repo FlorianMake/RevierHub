@@ -48,7 +48,7 @@ public class LocationTrackingService extends Service implements LocationListener
     private static final int REQUIRED_INITIAL_ACCURATE_FIXES = 3;
     private static final long AUTOMATIC_SESSION_RESUME_SECONDS = 60L * 60L;
     private static final long SESSION_DECISION_WINDOW_SECONDS =
-        12L * 60L * 60L;
+        5L * 60L * 60L;
     private static final float AUTOMATIC_SESSION_RESUME_DISTANCE_METERS = 50.0f;
     private static final float MAXIMUM_SESSION_RESUME_DISTANCE_METERS = 250.0f;
 
@@ -59,12 +59,17 @@ public class LocationTrackingService extends Service implements LocationListener
     private long lastRecordedPointSeconds = -1;
     private double lastRecordedLatitude = Double.NaN;
     private double lastRecordedLongitude = Double.NaN;
+    private boolean sessionDecisionAccepted = false;
     private HandlerThread locationThread;
     private Handler locationHandler;
 
     public static void start(Context context) {
         Intent intent = new Intent(context, LocationTrackingService.class);
         ContextCompat.startForegroundService(context, intent);
+    }
+
+    public static void stop(Context context) {
+        context.stopService(new Intent(context, LocationTrackingService.class));
     }
 
     public static boolean hasFix(Context context) {
@@ -167,12 +172,18 @@ public class LocationTrackingService extends Service implements LocationListener
             });
         }
         requestLocationUpdates();
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     private void requestLocationUpdates() {
@@ -261,6 +272,7 @@ public class LocationTrackingService extends Service implements LocationListener
         if (locationThread != null) {
             locationThread.quitSafely();
         }
+        OrientationProvider.stop();
         if (database != null) {
             database.close();
         }
@@ -357,6 +369,11 @@ public class LocationTrackingService extends Service implements LocationListener
     private boolean ensureSessionForLocation(Location location) {
         if (hasPendingSession())
             return false;
+
+        if (sessionDecisionAccepted) {
+            sessionDecisionAccepted = false;
+            return true;
+        }
 
         final long nowSeconds = System.currentTimeMillis() / 1000L;
         if (currentSessionId >= 0 && lastRecordedPointSeconds >= 0) {
@@ -513,12 +530,15 @@ public class LocationTrackingService extends Service implements LocationListener
         final SessionCandidate candidate = findSession(pendingSessionId);
         if (candidate == null)
             startNewSession();
-        else
+        else {
             activateSession(candidate);
+            sessionDecisionAccepted = true;
+        }
     }
 
     private void startNewSession() {
         clearPendingSession();
+        sessionDecisionAccepted = false;
         currentSessionId = createSession();
     }
 

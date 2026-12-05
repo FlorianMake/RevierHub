@@ -24,11 +24,20 @@ ApplicationWindow {
         id: settingsMenu
         onCloseRequested: menuStack.pop()
         onMapSettingsRequested: menuStack.push(mapSettingsPage)
+        onPositionIndicatorsRequested: menuStack.push(positionIndicatorsSettingsPage)
         onHuntingAreasRequested: menuStack.push(huntingAreasSettingsPage)
     }
 
     MapSettingsPage {
         id: mapSettingsPage
+        mainWindow: mainWindow
+        viewSettings: viewSettings
+        databaseManager: database
+        onCloseRequested: menuStack.pop()
+    }
+
+    PositionIndicatorsSettingsPage {
+        id: positionIndicatorsSettingsPage
         mainWindow: mainWindow
         viewSettings: viewSettings
         onCloseRequested: menuStack.pop()
@@ -222,12 +231,19 @@ ApplicationWindow {
         areaSettingsRevision++
     }
 
+    function resetDraggedVertexState() {
+        draggedVertexIndex = -1
+        draggedVertexCoordinate = null
+        draggedVertexOverTrash = false
+    }
+
     function beginDrawing() {
         draftAreaId = database.createHuntingAreaDraft("Unfinished hunting area")
         if (draftAreaId < 0)
             return
         while (menuStack.depth > 1)
             menuStack.pop()
+        resetDraggedVertexState()
         drawingArea = true
         editingArea = false
         editingMapNavigation = false
@@ -325,6 +341,7 @@ ApplicationWindow {
         draftAreaId = -1
         drawingArea = false
         drawingMapNavigation = false
+        resetDraggedVertexState()
         reloadHuntingAreas()
     }
 
@@ -336,11 +353,13 @@ ApplicationWindow {
         draftAreaId = -1
         drawingArea = false
         drawingMapNavigation = false
+        resetDraggedVertexState()
     }
 
     function beginEditing(area) {
         while (menuStack.depth > 1)
             menuStack.pop()
+        resetDraggedVertexState()
         selectedAreaId = area.id
         editedAreaPoints = area.points.slice()
         drawingArea = false
@@ -381,6 +400,7 @@ ApplicationWindow {
             addingEditedVertex = false
             selectedAreaId = -1
             editedAreaPoints = []
+            resetDraggedVertexState()
         }
     }
 
@@ -390,6 +410,7 @@ ApplicationWindow {
         addingEditedVertex = false
         selectedAreaId = -1
         editedAreaPoints = []
+        resetDraggedVertexState()
     }
 
     function removeArea(areaId) {
@@ -767,16 +788,17 @@ ApplicationWindow {
                             } else if (mainWindow.editingArea
                                        && mainWindow.draggedVertexIndex
                                           === vertexHandle.index) {
-                                if (mainWindow.draggedVertexOverTrash)
-                                    mainWindow.removeEditedPoint(
-                                                vertexHandle.index)
+                                var editedIndex = vertexHandle.index
+                                var editedCoordinate =
+                                        mainWindow.draggedVertexCoordinate
+                                var removeEditedVertex =
+                                        mainWindow.draggedVertexOverTrash
+                                mainWindow.resetDraggedVertexState()
+                                if (removeEditedVertex)
+                                    mainWindow.removeEditedPoint(editedIndex)
                                 else
                                     mainWindow.moveEditedPoint(
-                                                vertexHandle.index,
-                                                mainWindow.draggedVertexCoordinate)
-                                mainWindow.draggedVertexIndex = -1
-                                mainWindow.draggedVertexCoordinate = null
-                                mainWindow.draggedVertexOverTrash = false
+                                                editedIndex, editedCoordinate)
                             }
                         }
 
@@ -907,7 +929,7 @@ ApplicationWindow {
         id: weatherOverlay
         z: 10
         visible: mainWindow.showWeatherOverlay
-                 && (weather.available || Number.isFinite(liveLocation.coordinate.altitude))
+                 && weather.available
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.topMargin: 16
@@ -923,10 +945,33 @@ ApplicationWindow {
             anchors.margins: 10
             spacing: 4
 
-            Label {
-                visible: Number.isFinite(liveLocation.coordinate.altitude)
-                text: "Elevation " + Math.round(liveLocation.coordinate.altitude) + " m"
-                color: "white"
+            RowLayout {
+                visible: weather.available
+                spacing: 5
+
+                Label {
+                    text: "Sun"
+                    color: "white"
+                    font.bold: true
+                }
+
+                Label {
+                    text: weather.dawn + " \u00b7"
+                    color: "#B8B8B8"
+                    font.pixelSize: 11
+                }
+
+                Label {
+                    text: weather.sunrise + " - " + weather.sunset
+                    color: "white"
+                    font.bold: true
+                }
+
+                Label {
+                    text: "\u00b7 " + weather.dusk
+                    color: "#B8B8B8"
+                    font.pixelSize: 11
+                }
             }
 
             RowLayout {

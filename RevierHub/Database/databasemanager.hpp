@@ -9,6 +9,7 @@
 class DatabaseManager : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString lastExportError READ lastExportError NOTIFY lastExportErrorChanged)
 public:
     enum class SessionResumeResult {
         Resumed,
@@ -39,6 +40,8 @@ public:
 
     int getTrailPoints();
     QList<QGeoCoordinate> getTrailPoints(int sessionId);
+    Q_INVOKABLE QString exportTracks();
+    QString lastExportError() const;
 
     Q_INVOKABLE QVariantList huntingAreas() const;
     Q_INVOKABLE int createHuntingArea(const QString &name, const QVariantList &points);
@@ -52,13 +55,16 @@ public:
 
 signals:
     void huntingAreasChanged();
+    void lastExportErrorChanged();
 
 private:
     QSqlDatabase m_db;
     bool createTables();
+    void setLastExportError(const QString &error);
     bool verticesFromVariantList(const QVariantList &values,
                                  QList<QGeoCoordinate> *points) const;
     int m_currentSession = -1;
+    QString m_lastExportError;
 };
 
 #endif // DATABASEMANAGER_HPP

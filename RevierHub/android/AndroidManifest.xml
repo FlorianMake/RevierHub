@@ -14,13 +14,24 @@
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:hardwareAccelerated="true"
+        android:icon="@drawable/revierhub_icon"
         android:label="RevierhHub"
+        android:roundIcon="@drawable/revierhub_icon"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="true">
         <service
             android:name="com.revierhub.app.LocationTrackingService"
             android:foregroundServiceType="location"
             android:exported="false"/>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"/>
+        </provider>
         <activity
             android:name="org.qtproject.qt.android.bindings.QtActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"

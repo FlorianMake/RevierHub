@@ -4,10 +4,24 @@
 #include <QStandardPaths>
 #include <QDateTime>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QVariantMap>
+#include <QDir>
+#include <QDateTime>
+#include <QUrl>
+#include <QDesktopServices>
 
 #include <QDebug>
+
+#ifdef Q_OS_ANDROID
+#include <QtCore/qcoreapplication_platform.h>
+#include <QtCore/qnativeinterface.h>
+#include <QJniObject>
+#endif
 
 DatabaseManager::DatabaseManager(QObject *parent) : QObject(parent) {}
 
@@ -221,6 +235,143 @@ int DatabaseManager::getTrailPoints() {
         return q.value(0).toInt();
 
     return -1;
+}
+
+QString DatabaseManager::lastExportError() const
+{
+    return m_lastExportError;
+}
+
+void DatabaseManager::setLastExportError(const QString &error)
+{
+    if (m_lastExportError == error)
+        return;
+
+    m_lastExportError = error;
+    emit lastExportErrorChanged();
+}
+
+QString DatabaseManager::exportTracks()
+{
+    setLastExportError({});
+
+    QJsonArray tracks;
+    QSqlQuery tracksQuery(m_db);
+    if (!tracksQuery.exec(R"(
+            SELECT sessions.id,
+                   sessions.started_at,
+                   sessions.ended_at,
+                   trail_points.lat,
+                   trail_points.lon,
+                   trail_points.timestamp,
+                   trail_points.dwell_seconds,
+                   trail_points.horizontal_accuracy
+            FROM sessions
+            LEFT JOIN trail_points
+                ON trail_points.session_id = sessions.id
+            ORDER BY sessions.started_at ASC,
+                     sessions.id ASC,
+                     trail_points.timestamp ASC,
+                     trail_points.id ASC
+        )")) {
+        const QString error =
+            "Failed to read trail data: " + tracksQuery.lastError().text();
+        qWarning() << error;
+        setLastExportError(error);
+        return {};
+    }
+
+    int currentSessionId = -1;
+    QJsonObject currentTrack;
+    QJsonArray currentPoints;
+    while (tracksQuery.next()) {
+        const int sessionId = tracksQuery.value(0).toInt();
+        if (sessionId != currentSessionId) {
+            if (currentSessionId >= 0) {
+                currentTrack.insert("points", currentPoints);
+                tracks.append(currentTrack);
+            }
+
+            currentSessionId = sessionId;
+            currentTrack = QJsonObject{
+                { "id", sessionId },
+                { "startedAt", tracksQuery.value(1).toString() }
+            };
+            if (tracksQuery.value(2).isNull())
+                currentTrack.insert("endedAt", QJsonValue::Null);
+            else
+                currentTrack.insert("endedAt", tracksQuery.value(2).toString());
+            currentPoints = {};
+        }
+
+        if (!tracksQuery.value(3).isNull()) {
+            QJsonObject point;
+            point.insert("latitude", tracksQuery.value(3).toDouble());
+            point.insert("longitude", tracksQuery.value(4).toDouble());
+            point.insert("timestamp", tracksQuery.value(5).toString());
+            point.insert("dwellSeconds", tracksQuery.value(6).toDouble());
+            if (tracksQuery.value(7).isNull())
+                point.insert("accuracyMeters", QJsonValue::Null);
+            else
+                point.insert("accuracyMeters", tracksQuery.value(7).toDouble());
+            currentPoints.append(point);
+        }
+    }
+    if (currentSessionId >= 0) {
+        currentTrack.insert("points", currentPoints);
+        tracks.append(currentTrack);
+    }
+
+    const QDateTime exportTime = QDateTime::currentDateTimeUtc();
+    const QString timestamp =
+        exportTime.toString("yyyy-MM-dd_HHmmss'Z'");
+    const QString fileName = "revierhub-tracks-" + timestamp + ".json";
+    const QString exportDirectory =
+        QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (!QDir().mkpath(exportDirectory)) {
+        const QString error =
+            "Failed to create export directory: " + exportDirectory;
+        qWarning() << error;
+        setLastExportError(error);
+        return {};
+    }
+
+    QJsonObject exportObject;
+    exportObject.insert("exportedAt", exportTime.toString(Qt::ISODate));
+    exportObject.insert("tracks", tracks);
+
+    const QString filePath = exportDirectory + "/" + fileName;
+    QFile exportFile(filePath);
+    if (!exportFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        || exportFile.write(QJsonDocument(exportObject).toJson(QJsonDocument::Indented))
+            < 0) {
+        const QString error =
+            "Failed to write export file: " + exportFile.errorString();
+        qWarning() << error;
+        setLastExportError(error);
+        return {};
+    }
+    exportFile.close();
+
+#ifdef Q_OS_ANDROID
+    const QJniObject context =
+        QNativeInterface::QAndroidApplication::context();
+    const QJniObject javaPath =
+        QJniObject::fromString(filePath);
+    const QJniObject javaFileName =
+        QJniObject::fromString(fileName);
+    QJniObject::callStaticMethod<void>(
+        "com/revierhub/app/ShareUtils",
+        "shareJson",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+        context.object(),
+        javaPath.object<jstring>(),
+        javaFileName.object<jstring>());
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(exportDirectory));
+#endif
+
+    return filePath;
 }
 
 

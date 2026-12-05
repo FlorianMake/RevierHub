@@ -27,7 +27,8 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub
 foreach(javaSource
         LocationTrackingService.java
         OrientationProvider.java
-        WindowInsetsProvider.java)
+        WindowInsetsProvider.java
+        ShareUtils.java)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/android/src/com/revierhub/app/${javaSource}"
         "${CMAKE_CURRENT_BINARY_DIR}/android-build/src/com/revierhub/app/${javaSource}"
@@ -42,7 +43,8 @@ qt_add_executable(
 )
 qt_add_qml_module(appRevierHub
     URI RevierHub
-    QML_FILES Main.qml SettingsMenu.qml MapSettingsPage.qml HuntingAreasSettingsPage.qml
+    QML_FILES Main.qml SettingsMenu.qml MapSettingsPage.qml
+        PositionIndicatorsSettingsPage.qml HuntingAreasSettingsPage.qml
     SOURCES getlivelocation.hpp getlivelocation.cpp
     SOURCES sessionmanager.hpp sessionmanager.cpp
     SOURCES weathermanager.hpp weathermanager.cpp
