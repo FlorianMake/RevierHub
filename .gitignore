@@ -1,5 +1,6 @@
 
 /RevierHub/build/
+/RevierHub/build-*/
 *.user
 /RevierHub/.qtcreator/CMakeLists.txt.user
 /RevierHub/.qtcreator/

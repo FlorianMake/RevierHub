@@ -10,6 +10,7 @@
 #include <QGeoPositionInfo>
 #include <QQmlContext>
 #include <QDirIterator>
+#include <QDateTime>
 #include <QStandardPaths>
 #include <QFile>
 #include <QSaveFile>
@@ -214,13 +215,27 @@ int main(int argc, char *argv[])
     app.addLibraryPath(pluginPath);
 
 #ifndef Q_OS_ANDROID
+    QGeoCoordinate lastRecordedTrailCoordinate;
+    QDateTime lastRecordedTrailTime;
     QObject::connect(
         &liveLocation,
         &GetLiveLocation::acceptedPositionChanged,
         db,
-        [db, sessionId](const QGeoCoordinate &coordinate,
-                        double horizontalAccuracy) {
+        [db, sessionId, &lastRecordedTrailCoordinate, &lastRecordedTrailTime](
+            const QGeoCoordinate &coordinate,
+            double horizontalAccuracy) {
+            const QDateTime now = QDateTime::currentDateTimeUtc();
+            const bool hasLastPoint = lastRecordedTrailCoordinate.isValid()
+                                      && lastRecordedTrailTime.isValid();
+            if (hasLastPoint
+                && lastRecordedTrailCoordinate.distanceTo(coordinate) < 10.0
+                && lastRecordedTrailTime.secsTo(now) < 120) {
+                return;
+            }
+
             db->addTrailPoint(sessionId, coordinate, horizontalAccuracy);
+            lastRecordedTrailCoordinate = coordinate;
+            lastRecordedTrailTime = now;
         });
 #endif
     QObject::connect(

@@ -11,6 +11,7 @@
 
 namespace {
 constexpr double maximumTrailPointAccuracyMeters = 25.0;
+constexpr double maximumStoredPointAccuracyMeters = 15.0;
 constexpr int requiredInitialAccurateFixes = 3;
 
 }
@@ -85,7 +86,8 @@ void GetLiveLocation::applyPosition(
         if (m_accurateFixes == requiredInitialAccurateFixes)
             m_hasGpsLock = true;
 
-        if (m_hasGpsLock)
+        if (m_hasGpsLock
+            && horizontalAccuracy <= maximumStoredPointAccuracyMeters)
             emit acceptedPositionChanged(m_currentCoordinate, horizontalAccuracy);
     }
 
