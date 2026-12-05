@@ -49,6 +49,8 @@ public class LocationTrackingService extends Service implements LocationListener
     private static final long AUTOMATIC_SESSION_RESUME_SECONDS = 60L * 60L;
     private static final long SESSION_DECISION_WINDOW_SECONDS =
         5L * 60L * 60L;
+    private static final float MINIMUM_TRAIL_MOVEMENT_METERS = 10.0f;
+    private static final long MAXIMUM_STATIONARY_INTERVAL_SECONDS = 120L;
     private static final float AUTOMATIC_SESSION_RESUME_DISTANCE_METERS = 50.0f;
     private static final float MAXIMUM_SESSION_RESUME_DISTANCE_METERS = 250.0f;
 
@@ -351,6 +353,14 @@ public class LocationTrackingService extends Service implements LocationListener
             return;
         }
 
+        final long nowSeconds = System.currentTimeMillis() / 1000L;
+        if (lastRecordedPointSeconds >= 0
+            && distanceToLastPoint(location) < MINIMUM_TRAIL_MOVEMENT_METERS
+            && nowSeconds - lastRecordedPointSeconds
+                < MAXIMUM_STATIONARY_INTERVAL_SECONDS) {
+            return;
+        }
+
         database.execSQL(
             "INSERT INTO trail_points"
                 + "(session_id, lat, lon, timestamp, dwell_seconds, horizontal_accuracy)"
@@ -361,7 +371,7 @@ public class LocationTrackingService extends Service implements LocationListener
                 location.getLongitude(),
                 accuracy
             });
-        lastRecordedPointSeconds = System.currentTimeMillis() / 1000L;
+        lastRecordedPointSeconds = nowSeconds;
         lastRecordedLatitude = location.getLatitude();
         lastRecordedLongitude = location.getLongitude();
     }
