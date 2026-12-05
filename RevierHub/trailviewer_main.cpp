@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QUrl>
 
 #include "trailviewermodel.hpp"
 
@@ -11,6 +12,9 @@ int main(int argc, char *argv[])
     app.setApplicationName("RevierHub Trail Viewer");
 
     TrailViewerModel model;
+    if (argc > 1)
+        model.loadFile(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("viewerModel", &model);
     QObject::connect(

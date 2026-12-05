@@ -26,6 +26,7 @@ ApplicationWindow {
         onMapSettingsRequested: menuStack.push(mapSettingsPage)
         onPositionIndicatorsRequested: menuStack.push(positionIndicatorsSettingsPage)
         onHuntingAreasRequested: menuStack.push(huntingAreasSettingsPage)
+        onTrailViewSettingsRequested: menuStack.push(trailViewSettingsPage)
     }
 
     MapSettingsPage {
@@ -49,40 +50,12 @@ ApplicationWindow {
         onCloseRequested: menuStack.pop()
     }
 
-    Dialog {
-        id: sessionDecisionDialog
-        title: "Older trail found"
-        modal: true
-        visible: sessionManager.pendingDecision
-        anchors.centerIn: parent
-
-        contentItem: ColumnLayout {
-            spacing: 12
-
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: "An older trail is "
-                      + Math.round(sessionManager.pendingAgeSeconds / 3600)
-                      + " hours old and "
-                      + Math.round(sessionManager.pendingDistanceMeters)
-                      + " meters away. Continue it?"
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-
-                Button {
-                    text: "Start new trail"
-                    onClicked: sessionManager.startNewSession()
-                }
-
-                Button {
-                    text: "Continue old trail"
-                    onClicked: sessionManager.resumePendingSession()
-                }
-            }
-        }
+    TrailViewSettingsPage {
+        id: trailViewSettingsPage
+        mainWindow: mainWindow
+        viewSettings: viewSettings
+        databaseManager: database
+        onCloseRequested: menuStack.pop()
     }
 
     //MainMenue {
@@ -125,6 +98,8 @@ ApplicationWindow {
         property bool showWeatherOverlay: true
         property bool showFieldOfView: true
         property bool showWindIndicator: true
+        property bool showTrailView: false
+        property int trailConnectionDistanceMeters: 65
         property bool showContourLines: false
         property bool showStreetNames: true
         property real mapZoomLevel: 18
@@ -149,6 +124,9 @@ ApplicationWindow {
     property bool showWeatherOverlay: viewSettings.showWeatherOverlay
     property bool showFieldOfView: viewSettings.showFieldOfView
     property bool showWindIndicator: viewSettings.showWindIndicator
+    property bool showTrailView: viewSettings.showTrailView
+    property int trailConnectionDistanceMeters:
+        viewSettings.trailConnectionDistanceMeters
     property bool showContourLines: viewSettings.showContourLines
     property bool showStreetNames: viewSettings.showStreetNames
     property var huntingAreas: []
@@ -168,6 +146,8 @@ ApplicationWindow {
     property bool addingEditedVertex: false
     property int areaSettingsRevision: 0
     property int minimumDraftPointDistance: 50
+    property var trailDensityCells: database.trailDensityCells()
+    property var trailDensityLines: []
     onMapStyleChanged: applyMapStyle()
     onShowContourLinesChanged: applyMapStyle()
     onShowStreetNamesChanged: applyMapStyle()
@@ -714,6 +694,18 @@ ApplicationWindow {
             line.width: 3
             line.color: "#009E75"
             path: trails.currentTrail
+        }
+
+        MapItemView {
+            model: mainWindow.showTrailView
+                   ? mainWindow.trailDensityLines : []
+            delegate: MapPolyline {
+                required property var modelData
+                path: modelData.path
+                line.color: mainWindow.trailDensityColor(modelData.category)
+                line.width: 6
+                opacity: 0.55
+            }
         }
 
         MapItemView {
@@ -1430,6 +1422,72 @@ ApplicationWindow {
         viewSettings.mapStyle = styleIndex
     }
 
+    function trailDensityColor(category) {
+        var colors = [
+            "#B7D7A8",
+            "#7FB77E",
+            "#4F9D69",
+            "#2F6F4E",
+            "#174A35"
+        ]
+        return colors[Math.max(0, Math.min(colors.length - 1, category))]
+    }
+
+    function updateTrailDensityLines() {
+        var cells = trailDensityCells
+        var lines = []
+        var seen = {}
+        var maximumDistance = trailConnectionDistanceMeters
+
+        for (var i = 0; i < cells.length; ++i) {
+            var origin = cells[i]
+            var originCoordinate = QtPositioning.coordinate(
+                        origin.latitude, origin.longitude)
+            var neighbors = []
+
+            for (var j = 0; j < cells.length; ++j) {
+                if (i === j)
+                    continue
+
+                var neighbor = cells[j]
+                var neighborCoordinate = QtPositioning.coordinate(
+                            neighbor.latitude, neighbor.longitude)
+                var distance = originCoordinate.distanceTo(neighborCoordinate)
+                if (distance <= maximumDistance) {
+                    neighbors.push({
+                        index: j,
+                        distance: distance,
+                        coordinate: neighborCoordinate,
+                        category: neighbor.category
+                    })
+                }
+            }
+
+            neighbors.sort(function(a, b) {
+                return a.distance - b.distance
+            })
+
+            for (var neighborIndex = 0;
+                 neighborIndex < Math.min(2, neighbors.length);
+                 ++neighborIndex) {
+                var next = neighbors[neighborIndex]
+                var firstIndex = Math.min(i, next.index)
+                var secondIndex = Math.max(i, next.index)
+                var key = firstIndex + ":" + secondIndex
+                if (seen[key])
+                    continue
+
+                seen[key] = true
+                lines.push({
+                    path: [originCoordinate, next.coordinate],
+                    category: Math.min(origin.category, next.category)
+                })
+            }
+        }
+
+        trailDensityLines = lines
+    }
+
     function applyMapStyle() {
         var mapTypeIndex = mapStyle
         if (mapStyle === 1) {
@@ -1484,9 +1542,24 @@ ApplicationWindow {
         function onHuntingAreasChanged() {
             mainWindow.reloadHuntingAreas()
         }
+
+        function onTrailDensityReady() {
+            mainWindow.trailDensityCells = database.trailDensityCells()
+            mainWindow.updateTrailDensityLines()
+        }
     }
 
-    Component.onCompleted: reloadHuntingAreas()
+    Connections {
+        target: viewSettings
+        function onTrailConnectionDistanceMetersChanged() {
+            mainWindow.updateTrailDensityLines()
+        }
+    }
+
+    Component.onCompleted: {
+        reloadHuntingAreas()
+        updateTrailDensityLines()
+    }
 
     Item {
         id: mapControls
