@@ -25,6 +25,82 @@ ApplicationWindow {
         }
     }
 
+    Dialog {
+        id: trailSettings
+        title: "Trail settings"
+        modal: true
+        standardButtons: Dialog.Close
+        anchors.centerIn: parent
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                text: "Completed sessions are used for repeated-area calculation."
+                wrapMode: Text.WordWrap
+                Layout.preferredWidth: 340
+            }
+
+            RowLayout {
+                Label {
+                    text: "Cluster size (m)"
+                    Layout.fillWidth: true
+                }
+                SpinBox {
+                    id: clusterSize
+                    from: 5
+                    to: 500
+                    value: viewerModel.clusterSizeMeters
+                    editable: true
+                    onValueModified: viewerModel.clusterSizeMeters = value
+                }
+            }
+
+            RowLayout {
+                Label {
+                    text: "Minimum sessions"
+                    Layout.fillWidth: true
+                }
+                SpinBox {
+                    id: clusterSessions
+                    from: 1
+                    to: 1000
+                    value: viewerModel.minimumClusterSessions
+                    editable: true
+                    onValueModified: viewerModel.minimumClusterSessions = value
+                }
+            }
+
+            RowLayout {
+                Label {
+                    text: "Maximum neighbor distance (m)"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+                SpinBox {
+                    from: 5
+                    to: 500
+                    value: window.trailConnectionDistanceMeters
+                    editable: true
+                    onValueModified:
+                        window.trailConnectionDistanceMeters = value
+                }
+            }
+
+            Label {
+                text: "Each cell connects to its two nearest neighbors within this distance."
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+
+            Button {
+                text: "Recalculate repeated areas"
+                Layout.fillWidth: true
+                onClicked: viewerModel.recalculateClusters()
+            }
+        }
+    }
+
     Map {
         id: map
         anchors.fill: parent
@@ -79,6 +155,18 @@ ApplicationWindow {
                 line.color: selected ? "#009E75" : "#7C858C"
                 opacity: selected ? 1 : 0.35
                 visible: points.length >= 2
+            }
+        }
+
+        MapItemView {
+            model: window.trailDensityLines
+            visible: window.showHeatmap
+            delegate: MapPolyline {
+                required property var modelData
+                path: modelData.path
+                line.color: window.clusterColor(modelData.category)
+                line.width: 6
+                opacity: 0.55
             }
         }
     }
@@ -147,10 +235,22 @@ ApplicationWindow {
                 color: "#26352B"
             }
 
+            CheckBox {
+                text: "Show repeated areas"
+                checked: window.showHeatmap
+                onToggled: window.showHeatmap = checked
+            }
+
             Button {
                 text: "Load track export"
                 Layout.fillWidth: true
                 onClicked: fileDialog.open()
+            }
+
+            Button {
+                text: "Trail settings"
+                Layout.fillWidth: true
+                onClicked: trailSettings.open()
             }
 
             Label {
@@ -243,6 +343,9 @@ ApplicationWindow {
     }
 
     property string viewerModelError: ""
+    property bool showHeatmap: true
+    property int trailConnectionDistanceMeters: 65
+    property var trailDensityLines: []
 
     FileDialog {
         id: fileDialog
@@ -259,8 +362,78 @@ ApplicationWindow {
         map.zoomLevel = 15
     }
 
+    function clusterColor(category) {
+        var colors = [
+            "#B7D7A8",
+            "#7FB77E",
+            "#4F9D69",
+            "#2F6F4E",
+            "#174A35"
+        ]
+        return colors[Math.max(0, Math.min(colors.length - 1, category))]
+    }
+
+    function updateTrailDensityLines() {
+        var cells = viewerModel.clusters
+        var lines = []
+        var seen = {}
+        var maximumDistance = trailConnectionDistanceMeters
+
+        for (var i = 0; i < cells.length; ++i) {
+            var origin = cells[i]
+            var originCoordinate = QtPositioning.coordinate(
+                        origin.latitude, origin.longitude)
+            var neighbors = []
+
+            for (var j = 0; j < cells.length; ++j) {
+                if (i === j)
+                    continue
+
+                var neighbor = cells[j]
+                var neighborCoordinate = QtPositioning.coordinate(
+                            neighbor.latitude, neighbor.longitude)
+                var distance = originCoordinate.distanceTo(neighborCoordinate)
+                if (distance <= maximumDistance) {
+                    neighbors.push({
+                        index: j,
+                        distance: distance,
+                        coordinate: neighborCoordinate,
+                        category: neighbor.category
+                    })
+                }
+            }
+
+            neighbors.sort(function(a, b) {
+                return a.distance - b.distance
+            })
+
+            for (var neighborIndex = 0;
+                 neighborIndex < Math.min(2, neighbors.length);
+                 ++neighborIndex) {
+                var next = neighbors[neighborIndex]
+                var firstIndex = Math.min(i, next.index)
+                var secondIndex = Math.max(i, next.index)
+                var key = firstIndex + ":" + secondIndex
+                if (seen[key])
+                    continue
+
+                seen[key] = true
+                lines.push({
+                    path: [originCoordinate, next.coordinate],
+                    category: Math.min(origin.category, next.category)
+                })
+            }
+        }
+
+        trailDensityLines = lines
+    }
+
     Connections {
         target: viewerModel
+        function onClustersChanged() {
+            window.updateTrailDensityLines()
+        }
+
         function onFocusCoordinateChanged() {
             if (viewerModel.focusCoordinate.isValid)
                 recenterOnTrail()
@@ -270,4 +443,6 @@ ApplicationWindow {
             window.viewerModelError = message
         }
     }
+
+    Component.onCompleted: updateTrailDensityLines()
 }

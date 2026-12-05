@@ -1,4 +1,7 @@
 #include "databasemanager.hpp"
+#include "traildensityworker.hpp"
+
+#include <QMetaObject>
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QStandardPaths>
@@ -14,8 +17,12 @@
 #include <QDateTime>
 #include <QUrl>
 #include <QDesktopServices>
+#include <QSettings>
 
 #include <QDebug>
+#include <QtMath>
+
+#include <cmath>
 
 #ifdef Q_OS_ANDROID
 #include <QtCore/qcoreapplication_platform.h>
@@ -23,29 +30,60 @@
 #include <QJniObject>
 #endif
 
-DatabaseManager::DatabaseManager(QObject *parent) : QObject(parent) {}
+DatabaseManager::DatabaseManager(QObject *parent) : QObject(parent)
+{
+    m_trailDensityWorker = new TrailDensityWorker;
+    m_trailDensityWorker->moveToThread(&m_trailDensityThread);
+    connect(&m_trailDensityThread,
+            &QThread::finished,
+            m_trailDensityWorker,
+            &QObject::deleteLater);
+    connect(m_trailDensityWorker,
+            &TrailDensityWorker::progressChanged,
+            this,
+            &DatabaseManager::trailDensityProgressChanged);
+    connect(m_trailDensityWorker,
+            &TrailDensityWorker::finished,
+            this,
+            &DatabaseManager::onTrailDensityFinished,
+            Qt::QueuedConnection);
+    connect(m_trailDensityWorker,
+            &TrailDensityWorker::failed,
+            this,
+            &DatabaseManager::onTrailDensityFailed,
+            Qt::QueuedConnection);
+    m_trailDensityThread.start();
+}
 
 DatabaseManager::~DatabaseManager()
 {
+    m_trailDensityThread.quit();
+    m_trailDensityThread.wait();
     if (m_db.isOpen())
         m_db.close();
 }
 
 bool DatabaseManager::init()
 {
-    QString dbPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-    + "/revierhub.db";
+    m_databasePath =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + "/revierhub.db";
 
     m_db = QSqlDatabase::addDatabase("QSQLITE");
-    m_db.setDatabaseName(dbPath);
+    m_db.setDatabaseName(m_databasePath);
 
     if (!m_db.open()) {
         qDebug() << "DB open failed:" << m_db.lastError().text();
         return false;
     }
 
-    qDebug() << "DB opened at:" << dbPath;
-    return createTables();
+    qDebug() << "DB opened at:" << m_databasePath;
+    if (!createTables())
+        return false;
+
+    loadTrailDensityConfiguration();
+    updateTrailDensityIncrementally();
+    return true;
 }
 
 bool DatabaseManager::createTables()
@@ -75,7 +113,8 @@ bool DatabaseManager::createTables()
     const QStringList migrations = {
         ":/qt/qml/RevierHub/database/migrations/001_initial_schema.sql",
         ":/qt/qml/RevierHub/database/migrations/002_trail_point_accuracy.sql",
-        ":/qt/qml/RevierHub/database/migrations/003_hunting_area_drafts.sql"
+        ":/qt/qml/RevierHub/database/migrations/003_hunting_area_drafts.sql",
+        ":/qt/qml/RevierHub/database/migrations/004_trail_density.sql"
     };
 
     for (int index = currentVersion; index < migrations.size(); ++index) {
@@ -128,6 +167,43 @@ bool DatabaseManager::createTables()
     return true;
 }
 
+void DatabaseManager::loadTrailDensityConfiguration()
+{
+    QSqlQuery query(m_db);
+    if (!query.exec(
+            "SELECT cluster_size_meters, minimum_sessions "
+            "FROM trail_density_config WHERE id = 1")
+        || !query.next()) {
+        qWarning() << "Failed to read trail density configuration:"
+                   << query.lastError().text();
+        return;
+    }
+
+    m_appliedTrailClusterSizeMeters = query.value(0).toInt();
+    m_appliedTrailMinimumSessions = query.value(1).toInt();
+    QSettings settings;
+    settings.beginGroup("trailDensity");
+    m_trailClusterSizeMeters =
+        settings.value("clusterSizeMeters",
+                       m_appliedTrailClusterSizeMeters).toInt();
+    m_trailMinimumSessions =
+        settings.value("minimumSessions",
+                       m_appliedTrailMinimumSessions).toInt();
+    settings.endGroup();
+    updateTrailRecalculationState();
+}
+
+void DatabaseManager::updateTrailRecalculationState()
+{
+    const bool needed =
+        m_trailClusterSizeMeters != m_appliedTrailClusterSizeMeters
+        || m_trailMinimumSessions != m_appliedTrailMinimumSessions;
+    if (m_trailRecalculationNeeded == needed)
+        return;
+    m_trailRecalculationNeeded = needed;
+    emit trailRecalculationNeededChanged();
+}
+
 int DatabaseManager::startSession()
 {
     QSqlQuery q;
@@ -138,55 +214,6 @@ int DatabaseManager::startSession()
     return m_currentSession;
 }
 
-DatabaseManager::SessionResumeResult
-DatabaseManager::resumeSessionWithRecentPoint(int maximumAgeMinutes,
-                                              int &sessionId)
-{
-    if (maximumAgeMinutes <= 0) {
-        qWarning() << "Session resume window must be positive";
-        return SessionResumeResult::Error;
-    }
-
-    QSqlQuery q;
-    if (!q.exec(R"(
-        SELECT sessions.id,
-               MAX(CAST(strftime('%s', trail_points.timestamp) AS INTEGER))
-        FROM sessions
-        JOIN trail_points ON trail_points.session_id = sessions.id
-        WHERE sessions.ended_at IS NULL
-        GROUP BY sessions.id
-    )")) {
-        qWarning() << "Failed to find resumable trail session:" << q.lastError().text();
-        return SessionResumeResult::Error;
-    }
-
-    int mostRecentSessionId = -1;
-    qint64 mostRecentPointSeconds = -1;
-    while (q.next()) {
-        bool isEpochTimestamp = false;
-        const qint64 latestPointSeconds = q.value(1).toLongLong(&isEpochTimestamp);
-        if (!isEpochTimestamp) {
-            qWarning() << "Ignoring trail session with an invalid latest point timestamp";
-            continue;
-        }
-
-        if (latestPointSeconds > mostRecentPointSeconds) {
-            mostRecentPointSeconds = latestPointSeconds;
-            mostRecentSessionId = q.value(0).toInt();
-        }
-    }
-
-    if (mostRecentSessionId < 0
-        || QDateTime::currentSecsSinceEpoch() - mostRecentPointSeconds
-            > maximumAgeMinutes * 60) {
-        return SessionResumeResult::NoResumableSession;
-    }
-
-    m_currentSession = mostRecentSessionId;
-    sessionId = m_currentSession;
-    return SessionResumeResult::Resumed;
-}
-
 void DatabaseManager::endSession(int sessionId)
 {
     QSqlQuery q;
@@ -194,6 +221,151 @@ void DatabaseManager::endSession(int sessionId)
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
     q.addBindValue(sessionId);
     q.exec();
+}
+
+int DatabaseManager::trailClusterSizeMeters() const
+{
+    return m_trailClusterSizeMeters;
+}
+
+int DatabaseManager::trailMinimumSessions() const
+{
+    return m_trailMinimumSessions;
+}
+
+bool DatabaseManager::trailRecalculationNeeded() const
+{
+    return m_trailRecalculationNeeded;
+}
+
+bool DatabaseManager::trailCalculationRunning() const
+{
+    return m_trailCalculationRunning;
+}
+
+void DatabaseManager::setTrailClusterSizeMeters(int value)
+{
+    value = qBound(5, value, 500);
+    if (m_trailClusterSizeMeters == value)
+        return;
+
+    m_trailClusterSizeMeters = value;
+    QSettings settings;
+    settings.beginGroup("trailDensity");
+    settings.setValue("clusterSizeMeters", value);
+    settings.endGroup();
+    emit trailClusterSizeMetersChanged();
+    updateTrailRecalculationState();
+}
+
+void DatabaseManager::setTrailMinimumSessions(int value)
+{
+    value = qMax(1, value);
+    if (m_trailMinimumSessions == value)
+        return;
+
+    m_trailMinimumSessions = value;
+    QSettings settings;
+    settings.beginGroup("trailDensity");
+    settings.setValue("minimumSessions", value);
+    settings.endGroup();
+    emit trailMinimumSessionsChanged();
+    updateTrailRecalculationState();
+}
+
+void DatabaseManager::recalculateTrailDensity()
+{
+    if (m_trailCalculationRunning || !m_trailRecalculationNeeded)
+        return;
+
+    m_trailCalculationRunning = true;
+    m_runningFullTrailRecalculation = true;
+    emit trailCalculationRunningChanged();
+    QMetaObject::invokeMethod(
+        m_trailDensityWorker,
+        "recalculate",
+        Qt::QueuedConnection,
+        Q_ARG(QString, m_databasePath),
+        Q_ARG(int, m_trailClusterSizeMeters),
+        Q_ARG(int, m_trailMinimumSessions));
+}
+
+void DatabaseManager::updateTrailDensityIncrementally()
+{
+    if (m_trailCalculationRunning)
+        return;
+
+    m_trailCalculationRunning = true;
+    m_runningFullTrailRecalculation = false;
+    emit trailCalculationRunningChanged();
+    QMetaObject::invokeMethod(
+        m_trailDensityWorker,
+        "updateIncrementally",
+        Qt::QueuedConnection,
+        Q_ARG(QString, m_databasePath));
+}
+
+QVariantList DatabaseManager::trailDensityCells() const
+{
+    QVariantList cells;
+    QSqlQuery query(m_db);
+    if (!query.exec(
+            "SELECT latitude, longitude, distinct_session_count, visit_count "
+            "FROM trail_density_cells "
+            "WHERE distinct_session_count >= "
+            + QString::number(m_appliedTrailMinimumSessions))) {
+        qWarning() << "Failed to read trail density cells:"
+                   << query.lastError().text();
+        return cells;
+    }
+
+    int maximumSessionCount = m_appliedTrailMinimumSessions;
+    QList<QVariantMap> loadedCells;
+    while (query.next()) {
+        QVariantMap cell{
+            { "latitude", query.value(0).toDouble() },
+            { "longitude", query.value(1).toDouble() },
+            { "sessionCount", query.value(2).toInt() },
+            { "visitCount", query.value(3).toInt() }
+        };
+        maximumSessionCount =
+            qMax(maximumSessionCount, cell.value("sessionCount").toInt());
+        loadedCells.append(cell);
+    }
+
+    for (QVariantMap &cell : loadedCells) {
+        const int sessionCount = cell.value("sessionCount").toInt();
+        const double normalized =
+            maximumSessionCount == m_appliedTrailMinimumSessions
+                ? 1.0
+                : std::log(static_cast<double>(sessionCount)
+                           / m_appliedTrailMinimumSessions)
+                    / std::log(static_cast<double>(maximumSessionCount)
+                               / m_appliedTrailMinimumSessions);
+        cell.insert("category", qMin(4, qFloor(normalized * 5.0)));
+        cell.insert("radiusMeters", m_appliedTrailClusterSizeMeters);
+        cells.append(cell);
+    }
+    return cells;
+}
+
+void DatabaseManager::onTrailDensityFinished()
+{
+    if (m_runningFullTrailRecalculation) {
+        m_appliedTrailClusterSizeMeters = m_trailClusterSizeMeters;
+        m_appliedTrailMinimumSessions = m_trailMinimumSessions;
+        updateTrailRecalculationState();
+    }
+    m_trailCalculationRunning = false;
+    emit trailCalculationRunningChanged();
+    emit trailDensityReady();
+}
+
+void DatabaseManager::onTrailDensityFailed(const QString &error)
+{
+    m_trailCalculationRunning = false;
+    emit trailCalculationRunningChanged();
+    emit trailDensityError(error);
 }
 
 void DatabaseManager::addTrailPoint(int sessionId, const QGeoCoordinate &coord,

@@ -168,19 +168,7 @@ int main(int argc, char *argv[])
 
     int sessionId = -1;
 #ifndef Q_OS_ANDROID
-    constexpr int sessionResumeWindowMinutes = 150;
-    switch (db->resumeSessionWithRecentPoint(
-                sessionResumeWindowMinutes, sessionId)) {
-    case DatabaseManager::SessionResumeResult::Resumed:
-        qDebug() << "Resuming trail session" << sessionId;
-        break;
-    case DatabaseManager::SessionResumeResult::NoResumableSession:
-        sessionId = db->startSession();
-        break;
-    case DatabaseManager::SessionResumeResult::Error:
-        qWarning() << "Failed to check for a resumable trail session";
-        return -1;
-    }
+    sessionId = db->startSession();
     if (sessionId < 0) {
         qWarning() << "Failed to start trail session";
         return -1;

@@ -12,6 +12,12 @@ class TrailViewerModel final : public QAbstractListModel
     Q_PROPERTY(int trackCount READ trackCount NOTIFY trackCountChanged)
     Q_PROPERTY(int minimumPoints READ minimumPoints WRITE setMinimumPoints
                NOTIFY minimumPointsChanged)
+    Q_PROPERTY(int clusterSizeMeters READ clusterSizeMeters
+               WRITE setClusterSizeMeters NOTIFY clusterSizeMetersChanged)
+    Q_PROPERTY(int minimumClusterSessions READ minimumClusterSessions
+               WRITE setMinimumClusterSessions
+               NOTIFY minimumClusterSessionsChanged)
+    Q_PROPERTY(QVariantList clusters READ clusters NOTIFY clustersChanged)
     Q_PROPERTY(QGeoCoordinate focusCoordinate READ focusCoordinate
                NOTIFY focusCoordinateChanged)
 
@@ -32,19 +38,28 @@ public:
 
     int trackCount() const;
     int minimumPoints() const;
+    int clusterSizeMeters() const;
+    int minimumClusterSessions() const;
+    QVariantList clusters() const;
     QGeoCoordinate focusCoordinate() const;
 
     Q_INVOKABLE bool loadFile(const QUrl &fileUrl);
     Q_INVOKABLE void setDateRange(const QString &fromText, const QString &tillText);
     Q_INVOKABLE void setSelected(int row, bool selected);
     Q_INVOKABLE void selectAll(bool selected);
+    Q_INVOKABLE void recalculateClusters();
 
 public slots:
     void setMinimumPoints(int minimumPoints);
+    void setClusterSizeMeters(int clusterSizeMeters);
+    void setMinimumClusterSessions(int minimumClusterSessions);
 
 signals:
     void trackCountChanged();
     void minimumPointsChanged();
+    void clusterSizeMetersChanged();
+    void minimumClusterSessionsChanged();
+    void clustersChanged();
     void focusCoordinateChanged();
     void loadErrorChanged();
     void loadError(const QString &message);
@@ -60,6 +75,7 @@ private:
         QString startedAt;
         QVector<Point> points;
         QVector<Point> visiblePoints;
+        bool finished = true;
         bool selected = false;
     };
 
@@ -72,8 +88,11 @@ private:
     QVector<Track> m_allTracks;
     QVector<Track> m_visibleTracks;
     int m_minimumPoints = 250;
+    int m_clusterSizeMeters = 35;
+    int m_minimumClusterSessions = 2;
     QDateTime m_fromUtc;
     QDateTime m_tillUtc;
+    QVariantList m_clusters;
     QGeoCoordinate m_focusCoordinate;
     QString m_loadError;
 };

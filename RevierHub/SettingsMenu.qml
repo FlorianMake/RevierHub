@@ -9,6 +9,7 @@ Item {
     signal mapSettingsRequested()
     signal positionIndicatorsRequested()
     signal huntingAreasRequested()
+    signal trailViewSettingsRequested()
 
     Rectangle {
         x: 30
@@ -44,6 +45,11 @@ Item {
             Button {
                 text: "Hunting areas"
                 onClicked: settingsMenu.huntingAreasRequested()
+            }
+
+            Button {
+                text: "Trail view"
+                onClicked: settingsMenu.trailViewSettingsRequested()
             }
 
             Button {

@@ -19,7 +19,8 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/database/m
 foreach(migration
         001_initial_schema.sql
         002_trail_point_accuracy.sql
-        003_hunting_area_drafts.sql)
+        003_hunting_area_drafts.sql
+        004_trail_density.sql)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/database/migrations/${migration}"
         "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/database/migrations/${migration}"
@@ -48,11 +49,13 @@ if(ANDROID)
         URI RevierHub
         QML_FILES Main.qml SettingsMenu.qml MapSettingsPage.qml
             PositionIndicatorsSettingsPage.qml HuntingAreasSettingsPage.qml
+            TrailViewSettingsPage.qml
         SOURCES getlivelocation.hpp getlivelocation.cpp
         SOURCES sessionmanager.hpp sessionmanager.cpp
         SOURCES weathermanager.hpp weathermanager.cpp
         SOURCES
         SOURCES Database/databasemanager.hpp Database/databasemanager.cpp
+        SOURCES Database/traildensityworker.hpp Database/traildensityworker.cpp
         SOURCES windowinsets.hpp windowinsets.cpp
         SOURCES trailmanager.hpp trailmanager.cpp
         RESOURCES resources.qrc
@@ -64,6 +67,7 @@ if(ANDROID)
                 database/migrations/001_initial_schema.sql
                 database/migrations/002_trail_point_accuracy.sql
                 database/migrations/003_hunting_area_drafts.sql
+                database/migrations/004_trail_density.sql
             QML_FILES
             QML_FILES android/assets/styles/hunting.json
     )

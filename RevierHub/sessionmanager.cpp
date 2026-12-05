@@ -26,47 +26,6 @@ int SessionManager::sessionId() const
     return m_sessionId;
 }
 
-bool SessionManager::pendingDecision() const
-{
-    return m_pendingDecision;
-}
-
-qint64 SessionManager::pendingAgeSeconds() const
-{
-    return m_pendingAgeSeconds;
-}
-
-double SessionManager::pendingDistanceMeters() const
-{
-    return m_pendingDistanceMeters;
-}
-
-void SessionManager::resumePendingSession()
-{
-#ifdef Q_OS_ANDROID
-    const QJniObject context =
-        QNativeInterface::QAndroidApplication::context();
-    QJniObject::callStaticMethod<void>(
-        "com/revierhub/app/LocationTrackingService",
-        "resumePendingSession",
-        "(Landroid/content/Context;)V",
-        context.object());
-#endif
-}
-
-void SessionManager::startNewSession()
-{
-#ifdef Q_OS_ANDROID
-    const QJniObject context =
-        QNativeInterface::QAndroidApplication::context();
-    QJniObject::callStaticMethod<void>(
-        "com/revierhub/app/LocationTrackingService",
-        "startNewSession",
-        "(Landroid/content/Context;)V",
-        context.object());
-#endif
-}
-
 void SessionManager::pollServiceState()
 {
 #ifdef Q_OS_ANDROID
@@ -77,47 +36,14 @@ void SessionManager::pollServiceState()
         "sessionId",
         "(Landroid/content/Context;)I",
         context.object());
-    const bool pendingDecision = QJniObject::callStaticMethod<jboolean>(
-        "com/revierhub/app/LocationTrackingService",
-        "hasPendingSession",
-        "(Landroid/content/Context;)Z",
-        context.object());
-    const qint64 pendingAgeSeconds = QJniObject::callStaticMethod<jlong>(
-        "com/revierhub/app/LocationTrackingService",
-        "pendingSessionAgeSeconds",
-        "(Landroid/content/Context;)J",
-        context.object());
-    const double pendingDistanceMeters = QJniObject::callStaticMethod<jdouble>(
-        "com/revierhub/app/LocationTrackingService",
-        "pendingSessionDistanceMeters",
-        "(Landroid/content/Context;)D",
-        context.object());
-
-    updateState(
-        sessionId,
-        pendingDecision,
-        pendingAgeSeconds,
-        pendingDistanceMeters);
+    updateState(sessionId);
 #endif
 }
 
-void SessionManager::updateState(
-    int sessionId,
-    bool pendingDecision,
-    qint64 pendingAgeSeconds,
-    double pendingDistanceMeters)
+void SessionManager::updateState(int sessionId)
 {
     if (m_sessionId != sessionId) {
         m_sessionId = sessionId;
         emit sessionIdChanged(m_sessionId);
-    }
-
-    if (m_pendingDecision != pendingDecision
-        || m_pendingAgeSeconds != pendingAgeSeconds
-        || m_pendingDistanceMeters != pendingDistanceMeters) {
-        m_pendingDecision = pendingDecision;
-        m_pendingAgeSeconds = pendingAgeSeconds;
-        m_pendingDistanceMeters = pendingDistanceMeters;
-        emit pendingDecisionChanged();
     }
 }
