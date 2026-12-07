@@ -692,8 +692,9 @@ ApplicationWindow {
         }
 
         MapPolyline {
-            line.width: 3
-            line.color: "#009E75"
+            line.width: 2
+            line.color: "#B23A3A"
+            opacity: 1.0
             path: trails.currentTrail
         }
 
@@ -703,9 +704,9 @@ ApplicationWindow {
             delegate: MapPolyline {
                 required property var modelData
                 path: modelData.path
-                line.                line.color: TrailDensity.densityColor(modelData.category)
-                line.width: 6
-                opacity: 0.55
+                line.color: TrailDensity.densityColor(modelData.category)
+                line.width: 2
+                opacity: 1.0
             }
         }
 
@@ -1359,7 +1360,11 @@ ApplicationWindow {
             var context = getContext("2d")
             context.clearRect(0, 0, width, height)
 
-            var hunterPosition = map.fromCoordinate(liveLocation.coordinate)
+            var mapHunterPosition = map.fromCoordinate(liveLocation.coordinate)
+            var hunterPosition = map.mapToItem(
+                        fieldOfViewOverlay,
+                        mapHunterPosition.x,
+                        mapHunterPosition.y)
             var halfAngle = 45
             function point(angle, distance) {
                 var radians = (angle - 90) * Math.PI / 180

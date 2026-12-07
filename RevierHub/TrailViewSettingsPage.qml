@@ -56,6 +56,25 @@ Item {
                     viewSettings.trailConnectionDistanceMeters = value
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    text: "Minimum GPS positions per track"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+
+                SpinBox {
+                    from: 1
+                    to: 1000000
+                    editable: true
+                    value: databaseManager.trailMinimumPoints
+                    onValueModified:
+                        databaseManager.trailMinimumPoints = value
+                }
+            }
+
             Button {
                 text: databaseManager.trailCalculationRunning
                       ? "Calculating..."

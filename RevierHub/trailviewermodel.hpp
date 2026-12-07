@@ -17,6 +17,8 @@ class TrailViewerModel final : public QAbstractListModel
     Q_PROPERTY(int minimumClusterSessions READ minimumClusterSessions
                WRITE setMinimumClusterSessions
                NOTIFY minimumClusterSessionsChanged)
+    Q_PROPERTY(bool recalculationNeeded READ recalculationNeeded
+               NOTIFY recalculationNeededChanged)
     Q_PROPERTY(QVariantList clusters READ clusters NOTIFY clustersChanged)
     Q_PROPERTY(QGeoCoordinate focusCoordinate READ focusCoordinate
                NOTIFY focusCoordinateChanged)
@@ -40,6 +42,7 @@ public:
     int minimumPoints() const;
     int clusterSizeMeters() const;
     int minimumClusterSessions() const;
+    bool recalculationNeeded() const;
     QVariantList clusters() const;
     QGeoCoordinate focusCoordinate() const;
 
@@ -59,6 +62,7 @@ signals:
     void minimumPointsChanged();
     void clusterSizeMetersChanged();
     void minimumClusterSessionsChanged();
+    void recalculationNeededChanged();
     void clustersChanged();
     void focusCoordinateChanged();
     void loadErrorChanged();
@@ -90,6 +94,7 @@ private:
     int m_minimumPoints = 250;
     int m_clusterSizeMeters = 35;
     int m_minimumClusterSessions = 2;
+    bool m_recalculationNeeded = false;
     QDateTime m_fromUtc;
     QDateTime m_tillUtc;
     QVariantList m_clusters;

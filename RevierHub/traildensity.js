@@ -2,11 +2,11 @@
 
 function densityColor(category) {
     var colors = [
-        "#B7D7A8",
-        "#7FB77E",
-        "#4F9D69",
-        "#2F6F4E",
-        "#174A35"
+        "#C95A5A",
+        "#B94A4A",
+        "#A83D3D",
+        "#963333",
+        "#7D2929"
     ]
     return colors[Math.max(0, Math.min(colors.length - 1, category))]
 }

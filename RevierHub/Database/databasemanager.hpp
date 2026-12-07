@@ -19,6 +19,9 @@ class DatabaseManager : public QObject
     Q_PROPERTY(int trailMinimumSessions READ trailMinimumSessions
                WRITE setTrailMinimumSessions
                NOTIFY trailMinimumSessionsChanged)
+    Q_PROPERTY(int trailMinimumPoints READ trailMinimumPoints
+               WRITE setTrailMinimumPoints
+               NOTIFY trailMinimumPointsChanged)
     Q_PROPERTY(bool trailRecalculationNeeded READ trailRecalculationNeeded
                NOTIFY trailRecalculationNeededChanged)
     Q_PROPERTY(bool trailCalculationRunning READ trailCalculationRunning
@@ -49,6 +52,7 @@ public:
     QString lastExportError() const;
     int trailClusterSizeMeters() const;
     int trailMinimumSessions() const;
+    int trailMinimumPoints() const;
     bool trailRecalculationNeeded() const;
     bool trailCalculationRunning() const;
     Q_INVOKABLE QVariantList trailDensityCells() const;
@@ -58,6 +62,7 @@ public:
 public slots:
     void setTrailClusterSizeMeters(int value);
     void setTrailMinimumSessions(int value);
+    void setTrailMinimumPoints(int value);
 
     Q_INVOKABLE QVariantList huntingAreas() const;
     Q_INVOKABLE int createHuntingArea(const QString &name, const QVariantList &points);
@@ -74,6 +79,7 @@ signals:
     void lastExportErrorChanged();
     void trailClusterSizeMetersChanged();
     void trailMinimumSessionsChanged();
+    void trailMinimumPointsChanged();
     void trailRecalculationNeededChanged();
     void trailCalculationRunningChanged();
     void trailDensityProgressChanged(int processedSessions, int totalSessions);
@@ -91,8 +97,10 @@ private:
     TrailDensityWorker *m_trailDensityWorker = nullptr;
     int m_trailClusterSizeMeters = 35;
     int m_trailMinimumSessions = 2;
+    int m_trailMinimumPoints = 250;
     int m_appliedTrailClusterSizeMeters = 35;
     int m_appliedTrailMinimumSessions = 2;
+    int m_appliedTrailMinimumPoints = 250;
     bool m_trailCalculationRunning = false;
     bool m_trailRecalculationNeeded = false;
     bool m_runningFullTrailRecalculation = false;

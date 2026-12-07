@@ -246,7 +246,8 @@ public class LocationTrackingService extends Service implements LocationListener
             "database/migrations/001_initial_schema.sql",
             "database/migrations/002_trail_point_accuracy.sql",
             "database/migrations/003_hunting_area_drafts.sql",
-            "database/migrations/004_trail_density.sql"
+            "database/migrations/004_trail_density.sql",
+            "database/migrations/005_trail_density_minimum_points.sql"
         };
 
         for (int index = currentVersion; index < migrations.length; ++index) {

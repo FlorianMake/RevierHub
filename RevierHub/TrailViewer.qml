@@ -42,6 +42,24 @@ ApplicationWindow {
                 Layout.preferredWidth: 340
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    text: "Minimum track points"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+
+                SpinBox {
+                    from: 1
+                    to: 1000000
+                    editable: true
+                    value: viewerModel.minimumPoints
+                    onValueModified: viewerModel.minimumPoints = value
+                }
+            }
+
             TrailDensitySettings {
                 Layout.fillWidth: true
                 clusterSize: viewerModel.clusterSizeMeters
@@ -54,7 +72,10 @@ ApplicationWindow {
             }
 
             Button {
-                text: "Recalculate repeated areas"
+                text: viewerModel.recalculationNeeded
+                      ? "Recalculate repeated areas"
+                      : "Repeated areas are up to date"
+                enabled: viewerModel.recalculationNeeded
                 Layout.fillWidth: true
                 onClicked: viewerModel.recalculateClusters()
             }
@@ -218,24 +239,6 @@ ApplicationWindow {
                       + viewerModel.minimumPoints + " points)"
                 color: "#4A4A4A"
                 Layout.fillWidth: true
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-
-                Label {
-                    text: "Hide tracks below"
-                    Layout.fillWidth: true
-                }
-
-                SpinBox {
-                    id: minimumPoints
-                    from: 1
-                    to: 1000000
-                    value: viewerModel.minimumPoints
-                    editable: true
-                    onValueModified: viewerModel.minimumPoints = value
-                }
             }
 
             Label { text: "From (local time)" }

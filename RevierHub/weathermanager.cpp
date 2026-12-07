@@ -190,9 +190,7 @@ void WeatherManager::fetchWeather()
         const QJsonArray dailySunsets = daily.value("sunset").toArray();
 
         if (current.isEmpty()
-            || hourlyTimes.size() != hourlyProbabilities.size()
-            || dailySunrises.isEmpty()
-            || dailySunsets.isEmpty()) {
+            || hourlyTimes.size() != hourlyProbabilities.size()) {
             qWarning() << "Weather response did not contain the expected data";
             return;
         }
@@ -213,8 +211,12 @@ void WeatherManager::fetchWeather()
         m_windDirection = current.value("wind_direction_10m").toDouble();
         m_precipitation = current.value("precipitation").toDouble();
         m_precipitationProbability = hourlyProbabilities.at(timeIndex).toInt();
-        m_sunrise = dailySunrises.first().toString().section('T', 1);
-        m_sunset = dailySunsets.first().toString().section('T', 1);
+        m_sunrise = dailySunrises.isEmpty()
+                         ? QString("--:--")
+                         : dailySunrises.first().toString().section('T', 1);
+        m_sunset = dailySunsets.isEmpty()
+                        ? QString("--:--")
+                        : dailySunsets.first().toString().section('T', 1);
         const QDate localDate = QDate::fromString(
             currentTime.left(10), Qt::ISODate);
         const int utcOffsetSeconds = root.value("utc_offset_seconds").toInt();

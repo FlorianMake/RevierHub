@@ -20,7 +20,8 @@ foreach(migration
         001_initial_schema.sql
         002_trail_point_accuracy.sql
         003_hunting_area_drafts.sql
-        004_trail_density.sql)
+        004_trail_density.sql
+        005_trail_density_minimum_points.sql)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/database/migrations/${migration}"
         "${CMAKE_CURRENT_BINARY_DIR}/android-build/assets/database/migrations/${migration}"
@@ -68,6 +69,7 @@ if(ANDROID)
                 database/migrations/002_trail_point_accuracy.sql
                 database/migrations/003_hunting_area_drafts.sql
                 database/migrations/004_trail_density.sql
+                database/migrations/005_trail_density_minimum_points.sql
             QML_FILES
             QML_FILES android/assets/styles/hunting.json
     )
@@ -82,7 +84,7 @@ if(ANDROID)
         QT_ANDROID_VERSION_CODE 1
         QT_ANDROID_EXTRA_PLUGINS "/home/retno/Development/maplibre-qt-prebuilt/maplibre-native-qt_v3.0.0_Qt6.7.3_Android/arm64-v8a/plugins/geoservices"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
-        QT_ANDROID_EXTRA_aLIBS "/home/retno/Android/Sdk/android_openssl/ssl_3/arm64-v8a/libssl_3.so;/home/retno/Android/Sdk/android_openssl/ssl_3/arm64-v8a/libcrypto_3.so"
+        QT_ANDROID_EXTRA_LIBS "/home/retno/Android/Sdk/android_openssl/ssl_3/arm64-v8a/libssl_3.so;/home/retno/Android/Sdk/android_openssl/ssl_3/arm64-v8a/libcrypto_3.so"
     )
     target_link_libraries(appRevierHub
         PRIVATE Qt6::Quick
