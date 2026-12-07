@@ -11,14 +11,127 @@ function densityColor(category) {
     return colors[Math.max(0, Math.min(colors.length - 1, category))]
 }
 
+function vertexKey(x, y) {
+    return x + ":" + y
+}
+
+function edgeKey(x0, y0, x1, y1) {
+    return vertexKey(x0, y0) + ">" + vertexKey(x1, y1)
+}
+
+function addBoundaryEdge(edges, x0, y0, x1, y1) {
+    var key = edgeKey(x0, y0, x1, y1)
+    var reverseKey = edgeKey(x1, y1, x0, y0)
+    if (edges[reverseKey])
+            delete edges[reverseKey]
+    else
+            edges[key] = { x0: x0, y0: y0, x1: x1, y1: y1 }
+}
+
+function simplifyPath(vertices) {
+    if (vertices.length < 3)
+            return vertices
+
+    var simplified = []
+    for (var index = 0; index < vertices.length; ++index) {
+            var previous = vertices[
+                (index + vertices.length - 1) % vertices.length]
+            var current = vertices[index]
+            var next = vertices[(index + 1) % vertices.length]
+            var cross =
+                    (current.x - previous.x) * (next.y - current.y)
+                    - (current.y - previous.y) * (next.x - current.x)
+            if (cross !== 0)
+                simplified.push(current)
+    }
+    return simplified
+}
+
+function boundaryPolygons(edges, category, cellSize, referenceLatitude,
+                              coordinateFactory) {
+    var outgoing = {}
+    var edgeKeys = Object.keys(edges)
+    for (var index = 0; index < edgeKeys.length; ++index) {
+            var key = edgeKeys[index]
+            var edge = edges[key]
+            var startKey = vertexKey(edge.x0, edge.y0)
+            if (!outgoing[startKey])
+                outgoing[startKey] = []
+            outgoing[startKey].push(key)
+    }
+
+    var used = {}
+    var polygons = []
+    var metersPerDegreeLatitude = 110540.0
+    var metersPerDegreeLongitude =
+                111320.0 * Math.max(
+                    0.01,
+                    Math.cos(referenceLatitude * Math.PI / 180.0))
+
+    function coordinateFor(vertex) {
+            return coordinateFactory(
+                vertex.y * cellSize / metersPerDegreeLatitude,
+                vertex.x * cellSize / metersPerDegreeLongitude)
+    }
+
+    for (var edgeIndex = 0; edgeIndex < edgeKeys.length; ++edgeIndex) {
+            var firstKey = edgeKeys[edgeIndex]
+            if (used[firstKey])
+                continue
+
+            var firstEdge = edges[firstKey]
+            var startKey = vertexKey(firstEdge.x0, firstEdge.y0)
+            var currentKey = firstKey
+            var vertices = []
+            var closed = false
+
+            while (currentKey && !used[currentKey]) {
+                var current = edges[currentKey]
+                used[currentKey] = true
+                vertices.push({ x: current.x0, y: current.y0 })
+
+                var endKey = vertexKey(current.x1, current.y1)
+                if (endKey === startKey) {
+                    closed = true
+                    break
+                }
+
+                var nextEdges = outgoing[endKey] || []
+                currentKey = null
+                for (var nextIndex = 0; nextIndex < nextEdges.length; ++nextIndex) {
+                    if (!used[nextEdges[nextIndex]]) {
+                        currentKey = nextEdges[nextIndex]
+                        break
+                    }
+                }
+            }
+
+            if (!closed)
+                continue
+
+            var simplified = simplifyPath(vertices)
+            if (simplified.length < 3)
+                continue
+
+            var path = []
+            for (var vertexIndex = 0;
+                 vertexIndex < simplified.length;
+                 ++vertexIndex) {
+                path.push(coordinateFor(simplified[vertexIndex]))
+            }
+            polygons.push({ path: path, category: category })
+    }
+
+    return polygons
+}
+
 function buildPolygons(cells, coordinateFactory) {
     if (cells.length === 0)
             return []
 
-    var metersPerDegreeLatitude = 110540.0
-    var rows = {}
     var cellSize = 0
     var referenceLatitude = 0
+    var edgesByCategory = {}
 
     for (var index = 0; index < cells.length; ++index) {
             var cell = cells[index]
@@ -36,91 +149,36 @@ function buildPolygons(cells, coordinateFactory) {
                 referenceLatitude = currentReferenceLatitude
             }
 
-            if (!rows[cellY])
-                rows[cellY] = {}
-            rows[cellY][cellX] = Number(cell.category)
+            var category = Number(cell.category)
+            if (!isFinite(category))
+                continue
+            if (!edgesByCategory[category])
+                edgesByCategory[category] = {}
+
+            var edges = edgesByCategory[category]
+            addBoundaryEdge(edges, cellX, cellY, cellX + 1, cellY)
+            addBoundaryEdge(edges, cellX + 1, cellY, cellX + 1, cellY + 1)
+            addBoundaryEdge(edges, cellX + 1, cellY + 1, cellX, cellY + 1)
+            addBoundaryEdge(edges, cellX, cellY + 1, cellX, cellY)
     }
 
     if (cellSize <= 0)
             return []
 
-    var sortedRows = Object.keys(rows).map(Number).sort(function(a, b) {
-            return a - b
-    })
-    var activeRectangles = {}
     var rectangles = []
-
-    for (var rowIndex = 0; rowIndex < sortedRows.length; ++rowIndex) {
-            var rowY = sortedRows[rowIndex]
-            var row = rows[rowY]
-            var sortedColumns = Object.keys(row).map(Number).sort(function(a, b) {
-                return a - b
-            })
-            if (sortedColumns.length === 0)
-                continue
-
-            var runStart = sortedColumns[0]
-            var previousColumn = runStart
-            var runCategory = row[runStart]
-
-            function finishRun(runEnd) {
-                var runKey = runStart + ":" + runEnd + ":" + runCategory
-                var rectangle = activeRectangles[runKey]
-                if (rectangle && rectangle.y1 === rowY - 1) {
-                    rectangle.y1 = rowY
-                } else {
-                    rectangle = {
-                        x0: runStart,
-                        x1: runEnd,
-                        y0: rowY,
-                        y1: rowY,
-                        category: runCategory
-                    }
-                    activeRectangles[runKey] = rectangle
-                    rectangles.push(rectangle)
-                }
-            }
-
-            for (var columnIndex = 1;
-                 columnIndex < sortedColumns.length;
-                 ++columnIndex) {
-                var column = sortedColumns[columnIndex]
-                var category = row[column]
-                if (column !== previousColumn + 1 || category !== runCategory) {
-                    finishRun(previousColumn)
-                    runStart = column
-                    runCategory = category
-                }
-                previousColumn = column
-            }
-            finishRun(previousColumn)
+    var categories = Object.keys(edgesByCategory)
+    for (var categoryIndex = 0;
+             categoryIndex < categories.length;
+             ++categoryIndex) {
+            var category = Number(categories[categoryIndex])
+            rectangles = rectangles.concat(
+                boundaryPolygons(
+                    edgesByCategory[categories[categoryIndex]],
+                    category,
+                    cellSize,
+                    referenceLatitude,
+                    coordinateFactory))
     }
 
-    var metersPerDegreeLongitude =
-                111320.0 * Math.max(
-                    0.01,
-                    Math.cos(referenceLatitude * Math.PI / 180.0))
-    var polygons = []
-    for (var rectangleIndex = 0;
-             rectangleIndex < rectangles.length;
-             ++rectangleIndex) {
-            var rectangle = rectangles[rectangleIndex]
-            var west = rectangle.x0 * cellSize / metersPerDegreeLongitude
-            var east = (rectangle.x1 + 1) * cellSize
-                       / metersPerDegreeLongitude
-            var south = rectangle.y0 * cellSize / metersPerDegreeLatitude
-            var north = (rectangle.y1 + 1) * cellSize
-                        / metersPerDegreeLatitude
-            polygons.push({
-                path: [
-                    coordinateFactory(south, west),
-                    coordinateFactory(south, east),
-                    coordinateFactory(north, east),
-                    coordinateFactory(north, west)
-                ],
-                category: rectangle.category
-            })
-    }
-
-    return polygons
+    return rectangles
 }
