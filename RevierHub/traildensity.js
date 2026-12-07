@@ -1,46 +1,12 @@
 .pragma library
 
 function densityColor(category) {
-    var colors = [
-            "#3B82F6",
-            "#14B8A6",
-            "#22C55E",
-            "#FACC15",
-            "#F97316"
-    ]
-    var numericCategory = Number(category)
-    if (!isFinite(numericCategory))
-        numericCategory = 0
-    var value = Math.max(0, Math.min(colors.length - 1, numericCategory))
-    var lowerIndex = Math.floor(value)
-    var upperIndex = Math.ceil(value)
-    if (lowerIndex === upperIndex)
-        return colors[lowerIndex]
-
-    function channel(color, offset) {
-        return parseInt(color.substr(offset, 2), 16)
-    }
-
-    var fraction = value - lowerIndex
-    var red = Math.round(
-        channel(colors[lowerIndex], 1)
-        + (channel(colors[upperIndex], 1)
-           - channel(colors[lowerIndex], 1)) * fraction)
-    var green = Math.round(
-        channel(colors[lowerIndex], 3)
-        + (channel(colors[upperIndex], 3)
-           - channel(colors[lowerIndex], 3)) * fraction)
-    var blue = Math.round(
-        channel(colors[lowerIndex], 5)
-        + (channel(colors[upperIndex], 5)
-           - channel(colors[lowerIndex], 5)) * fraction)
-
-    function hex(value) {
-        var result = value.toString(16)
-        return result.length === 1 ? "0" + result : result
-    }
-
-    return "#" + hex(red) + hex(green) + hex(blue)
+    var sessionCount = Number(category)
+    if (!isFinite(sessionCount) || sessionCount <= 6)
+        return "#6EE7B7"
+    if (sessionCount <= 9)
+        return "#FACC15"
+    return "#F97316"
 }
 
 function vertexKey(x, y) {
@@ -103,7 +69,32 @@ function smoothPath(vertices, iterations) {
     return smoothed
 }
 
-function boundaryPolygons(edges, category, cellSize, referenceLatitude,
+function expandPath(vertices, scale) {
+    if (scale <= 1 || vertices.length < 3)
+        return vertices
+
+    var centerX = 0
+    var centerY = 0
+    for (var index = 0; index < vertices.length; ++index) {
+        centerX += vertices[index].x
+        centerY += vertices[index].y
+    }
+    centerX /= vertices.length
+    centerY /= vertices.length
+
+    var expanded = []
+    for (var vertexIndex = 0; vertexIndex < vertices.length; ++vertexIndex) {
+        var vertex = vertices[vertexIndex]
+        expanded.push({
+            x: centerX + (vertex.x - centerX) * scale,
+            y: centerY + (vertex.y - centerY) * scale
+        })
+    }
+    return expanded
+}
+
+function boundaryPolygons(edges, sessionCount, visualScale, cellSize,
+                          referenceLatitude,
                               coordinateFactory) {
     var outgoing = {}
     var edgeKeys = Object.keys(edges)
@@ -166,6 +157,7 @@ function boundaryPolygons(edges, category, cellSize, referenceLatitude,
                 continue
 
             var simplified = smoothPath(simplifyPath(vertices), 2)
+            simplified = expandPath(simplified, visualScale)
             if (simplified.length < 3)
                 continue
 
@@ -175,7 +167,7 @@ function boundaryPolygons(edges, category, cellSize, referenceLatitude,
                  ++vertexIndex) {
                 path.push(coordinateFor(simplified[vertexIndex]))
             }
-            polygons.push({ path: path, category: category })
+            polygons.push({ path: path, category: sessionCount })
     }
 
     return polygons
@@ -208,11 +200,14 @@ function buildPolygons(cells, coordinateFactory) {
             var category = Number(cell.category)
             if (!isFinite(category))
                 continue
+            var sessionCount = Number(cell.sessionCount)
+            if (!isFinite(sessionCount) || sessionCount < 0)
+                sessionCount = 0
             cellMap[vertexKey(cellX, cellY)] = {
                 x: cellX,
                 y: cellY,
                 category: category,
-                weight: Math.max(1, Number(cell.sessionCount) || 0)
+                sessionCount: sessionCount
             }
     }
 
@@ -230,15 +225,15 @@ function buildPolygons(cells, coordinateFactory) {
             var component = []
             var queue = [cellMap[firstKey]]
             visited[firstKey] = true
-            var weightedCategory = 0
-            var totalWeight = 0
+            var totalSessionCount = 0
+            var totalCells = 0
             var queueIndex = 0
 
             while (queueIndex < queue.length) {
                 var current = queue[queueIndex++]
                 component.push(current)
-                weightedCategory += current.category * current.weight
-                totalWeight += current.weight
+                totalSessionCount += current.sessionCount
+                ++totalCells
 
                 var neighbors = [
                     [current.x - 1, current.y],
@@ -259,6 +254,9 @@ function buildPolygons(cells, coordinateFactory) {
                 }
             }
 
+            var averageSessionCount = totalSessionCount / totalCells
+            var visualScale = 1.05
+                + Math.min(1.0, averageSessionCount / 10.0) * 0.05
             var edges = {}
             for (var componentIndex = 0;
                  componentIndex < component.length;
@@ -275,7 +273,8 @@ function buildPolygons(cells, coordinateFactory) {
             polygons = polygons.concat(
                 boundaryPolygons(
                     edges,
-                    weightedCategory / totalWeight,
+                    averageSessionCount,
+                    visualScale,
                     cellSize,
                     referenceLatitude,
                     coordinateFactory))
