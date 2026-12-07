@@ -705,7 +705,7 @@ ApplicationWindow {
                 required property var modelData
                 path: modelData.path
                 color: TrailDensity.densityColor(modelData.category)
-                opacity: 0.52
+                opacity: 0.33
                 border.width: 0
             }
         }
