@@ -140,14 +140,14 @@ ApplicationWindow {
         }
 
         MapItemView {
-            model: window.trailDensityLines
+            model: window.trailDensityPolygons
             visible: window.showHeatmap
-            delegate: MapPolyline {
+            delegate: MapPolygon {
                 required property var modelData
                 path: modelData.path
-                line.color: TrailDensity.densityColor(modelData.category)
-                line.width: 6
-                opacity: 0.55
+                color: TrailDensity.densityColor(modelData.category)
+                opacity: 0.52
+                border.width: 0
             }
         }
     }
@@ -308,7 +308,7 @@ ApplicationWindow {
     property string viewerModelError: ""
     property bool showHeatmap: true
     property int trailConnectionDistanceMeters: 65
-    property var trailDensityLines: []
+    property var trailDensityPolygons: []
 
     FileDialog {
         id: fileDialog
@@ -329,17 +329,15 @@ ApplicationWindow {
         return QtPositioning.coordinate(latitude, longitude)
     }
 
-    function updateTrailDensityLines() {
-        trailDensityLines = TrailDensity.buildLines(
-                    viewerModel.clusters,
-                    trailConnectionDistanceMeters,
-                    trailDensityCoordinate)
+    function updateTrailDensityPolygons() {
+        trailDensityPolygons = TrailDensity.buildPolygons(
+                    viewerModel.clusters, trailDensityCoordinate)
     }
 
     Connections {
         target: viewerModel
         function onClustersChanged() {
-            window.updateTrailDensityLines()
+            window.updateTrailDensityPolygons()
         }
 
         function onFocusCoordinateChanged() {
@@ -352,5 +350,5 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: updateTrailDensityLines()
+    Component.onCompleted: updateTrailDensityPolygons()
 }

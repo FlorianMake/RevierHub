@@ -262,6 +262,8 @@ void TrailViewerModel::setMinimumClusterSessions(int minimumClusterSessions)
 void TrailViewerModel::recalculateClusters()
 {
     struct Accumulator {
+        int cellX = 0;
+        int cellY = 0;
         double latitude = 0;
         double longitude = 0;
         int pointCount = 0;
@@ -310,6 +312,8 @@ void TrailViewerModel::recalculateClusters()
                 point.coordinate.latitude() * metersPerLatitudeDegree / cellSize);
             const QString key = QString::number(cellX) + ":" + QString::number(cellY);
             Accumulator &cell = cells[key];
+            cell.cellX = cellX;
+            cell.cellY = cellY;
             cell.latitude += point.coordinate.latitude();
             cell.longitude += point.coordinate.longitude();
             ++cell.pointCount;
@@ -335,18 +339,21 @@ void TrailViewerModel::recalculateClusters()
 
         const double normalized =
             maximumSessionCount == m_minimumClusterSessions
-                ? 1.0
+                ? 0.0
                 : std::log(static_cast<double>(sessionCount)
                            / m_minimumClusterSessions)
                     / std::log(static_cast<double>(maximumSessionCount)
                                / m_minimumClusterSessions);
         calculatedClusters.append(QVariantMap{
+            { "cellX", cell.cellX },
+            { "cellY", cell.cellY },
             { "latitude", cell.latitude / cell.pointCount },
             { "longitude", cell.longitude / cell.pointCount },
             { "sessionCount", sessionCount },
             { "visitCount", cell.visitCount },
             { "category", qMin(4, qFloor(normalized * 5.0)) },
-            { "radiusMeters", m_clusterSizeMeters }
+            { "cellSizeMeters", m_clusterSizeMeters },
+            { "referenceLatitude", referenceLatitude }
         });
     }
 

@@ -334,9 +334,18 @@ void DatabaseManager::updateTrailDensityIncrementally()
 QVariantList DatabaseManager::trailDensityCells() const
 {
     QVariantList cells;
+    double referenceLatitude = 0;
+    QSqlQuery configurationQuery(m_db);
+    if (configurationQuery.exec(
+            "SELECT reference_latitude FROM trail_density_config WHERE id = 1")
+        && configurationQuery.next()) {
+        referenceLatitude = configurationQuery.value(0).toDouble();
+    }
+
     QSqlQuery query(m_db);
     if (!query.exec(
-            "SELECT latitude, longitude, distinct_session_count, visit_count "
+            "SELECT cell_x, cell_y, latitude, longitude, "
+            "distinct_session_count, visit_count "
             "FROM trail_density_cells "
             "WHERE distinct_session_count >= "
             + QString::number(m_appliedTrailMinimumSessions))) {
@@ -349,10 +358,12 @@ QVariantList DatabaseManager::trailDensityCells() const
     QList<QVariantMap> loadedCells;
     while (query.next()) {
         QVariantMap cell{
-            { "latitude", query.value(0).toDouble() },
-            { "longitude", query.value(1).toDouble() },
-            { "sessionCount", query.value(2).toInt() },
-            { "visitCount", query.value(3).toInt() }
+            { "cellX", query.value(0).toInt() },
+            { "cellY", query.value(1).toInt() },
+            { "latitude", query.value(2).toDouble() },
+            { "longitude", query.value(3).toDouble() },
+            { "sessionCount", query.value(4).toInt() },
+            { "visitCount", query.value(5).toInt() }
         };
         maximumSessionCount =
             qMax(maximumSessionCount, cell.value("sessionCount").toInt());
@@ -363,13 +374,14 @@ QVariantList DatabaseManager::trailDensityCells() const
         const int sessionCount = cell.value("sessionCount").toInt();
         const double normalized =
             maximumSessionCount == m_appliedTrailMinimumSessions
-                ? 1.0
+                ? 0.0
                 : std::log(static_cast<double>(sessionCount)
                            / m_appliedTrailMinimumSessions)
                     / std::log(static_cast<double>(maximumSessionCount)
                                / m_appliedTrailMinimumSessions);
         cell.insert("category", qMin(4, qFloor(normalized * 5.0)));
-        cell.insert("radiusMeters", m_appliedTrailClusterSizeMeters);
+        cell.insert("cellSizeMeters", m_appliedTrailClusterSizeMeters);
+        cell.insert("referenceLatitude", referenceLatitude);
         cells.append(cell);
     }
     return cells;

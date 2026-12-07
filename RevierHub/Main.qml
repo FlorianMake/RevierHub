@@ -148,7 +148,7 @@ ApplicationWindow {
     property int areaSettingsRevision: 0
     property int minimumDraftPointDistance: 50
     property var trailDensityCells: database.trailDensityCells()
-    property var trailDensityLines: []
+    property var trailDensityPolygons: []
     onMapStyleChanged: applyMapStyle()
     onShowContourLinesChanged: applyMapStyle()
     onShowStreetNamesChanged: applyMapStyle()
@@ -700,13 +700,13 @@ ApplicationWindow {
 
         MapItemView {
             model: mainWindow.showTrailView
-                   ? mainWindow.trailDensityLines : []
-            delegate: MapPolyline {
+                   ? mainWindow.trailDensityPolygons : []
+            delegate: MapPolygon {
                 required property var modelData
                 path: modelData.path
-                line.color: TrailDensity.densityColor(modelData.category)
-                line.width: 2
-                opacity: 1.0
+                color: TrailDensity.densityColor(modelData.category)
+                opacity: 0.52
+                border.width: 0
             }
         }
 
@@ -1432,11 +1432,9 @@ ApplicationWindow {
         return QtPositioning.coordinate(latitude, longitude)
     }
 
-    function updateTrailDensityLines() {
-        trailDensityLines = TrailDensity.buildLines(
-                    trailDensityCells,
-                    trailConnectionDistanceMeters,
-                    trailDensityCoordinate)
+    function updateTrailDensityPolygons() {
+        trailDensityPolygons = TrailDensity.buildPolygons(
+                    trailDensityCells, trailDensityCoordinate)
     }
 
     function applyMapStyle() {
@@ -1496,20 +1494,13 @@ ApplicationWindow {
 
         function onTrailDensityReady() {
             mainWindow.trailDensityCells = database.trailDensityCells()
-            mainWindow.updateTrailDensityLines()
-        }
-    }
-
-    Connections {
-        target: viewSettings
-        function onTrailConnectionDistanceMetersChanged() {
-            mainWindow.updateTrailDensityLines()
+            mainWindow.updateTrailDensityPolygons()
         }
     }
 
     Component.onCompleted: {
         reloadHuntingAreas()
-        updateTrailDensityLines()
+        updateTrailDensityPolygons()
     }
 
     Item {
