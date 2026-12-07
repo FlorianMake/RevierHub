@@ -225,14 +225,13 @@ function buildPolygons(cells, coordinateFactory) {
             var component = []
             var queue = [cellMap[firstKey]]
             visited[firstKey] = true
-            var maximumSessionCount = 0
+            var sessionCounts = []
             var queueIndex = 0
 
             while (queueIndex < queue.length) {
                 var current = queue[queueIndex++]
                 component.push(current)
-                maximumSessionCount =
-                    Math.max(maximumSessionCount, current.sessionCount)
+                sessionCounts.push(current.sessionCount)
 
                 var neighbors = [
                     [current.x - 1, current.y],
@@ -253,7 +252,11 @@ function buildPolygons(cells, coordinateFactory) {
                 }
             }
 
-            var densityValue = maximumSessionCount
+            sessionCounts.sort(function(left, right) {
+                return left - right
+            })
+            var percentileIndex = Math.floor((sessionCounts.length - 1) * 0.75)
+            var densityValue = sessionCounts[percentileIndex]
             var visualScale = 1.05
                 + Math.min(1.0, densityValue / 10.0) * 0.05
             var edges = {}
