@@ -47,6 +47,30 @@ function simplifyPath(vertices) {
     return simplified
 }
 
+function smoothPath(vertices, iterations) {
+    var smoothed = vertices
+    for (var iteration = 0; iteration < iterations; ++iteration) {
+        if (smoothed.length < 3)
+            break
+
+        var nextPath = []
+        for (var index = 0; index < smoothed.length; ++index) {
+            var current = smoothed[index]
+            var next = smoothed[(index + 1) % smoothed.length]
+            nextPath.push({
+                x: current.x * 0.75 + next.x * 0.25,
+                y: current.y * 0.75 + next.y * 0.25
+            })
+            nextPath.push({
+                x: current.x * 0.25 + next.x * 0.75,
+                y: current.y * 0.25 + next.y * 0.75
+            })
+        }
+        smoothed = nextPath
+    }
+    return smoothed
+}
+
 function boundaryPolygons(edges, category, cellSize, referenceLatitude,
                               coordinateFactory) {
     var outgoing = {}
@@ -109,7 +133,7 @@ function boundaryPolygons(edges, category, cellSize, referenceLatitude,
             if (!closed)
                 continue
 
-            var simplified = simplifyPath(vertices)
+            var simplified = smoothPath(simplifyPath(vertices), 2)
             if (simplified.length < 3)
                 continue
 
