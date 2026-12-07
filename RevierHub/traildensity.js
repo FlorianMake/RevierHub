@@ -8,7 +8,39 @@ function densityColor(category) {
             "#FACC15",
             "#F97316"
     ]
-    return colors[Math.max(0, Math.min(colors.length - 1, category))]
+    var numericCategory = Number(category)
+    if (!isFinite(numericCategory))
+        numericCategory = 0
+    var value = Math.max(0, Math.min(colors.length - 1, numericCategory))
+    var lowerIndex = Math.floor(value)
+    var upperIndex = Math.ceil(value)
+    if (lowerIndex === upperIndex)
+        return colors[lowerIndex]
+
+    function channel(color, offset) {
+        return parseInt(color.substr(offset, 2), 16)
+    }
+
+    var fraction = value - lowerIndex
+    var red = Math.round(
+        channel(colors[lowerIndex], 1)
+        + (channel(colors[upperIndex], 1)
+           - channel(colors[lowerIndex], 1)) * fraction)
+    var green = Math.round(
+        channel(colors[lowerIndex], 3)
+        + (channel(colors[upperIndex], 3)
+           - channel(colors[lowerIndex], 3)) * fraction)
+    var blue = Math.round(
+        channel(colors[lowerIndex], 5)
+        + (channel(colors[upperIndex], 5)
+           - channel(colors[lowerIndex], 5)) * fraction)
+
+    function hex(value) {
+        var result = value.toString(16)
+        return result.length === 1 ? "0" + result : result
+    }
+
+    return "#" + hex(red) + hex(green) + hex(blue)
 }
 
 function vertexKey(x, y) {
@@ -155,7 +187,7 @@ function buildPolygons(cells, coordinateFactory) {
 
     var cellSize = 0
     var referenceLatitude = 0
-    var edgesByCategory = {}
+    var cellMap = {}
 
     for (var index = 0; index < cells.length; ++index) {
             var cell = cells[index]
@@ -176,33 +208,78 @@ function buildPolygons(cells, coordinateFactory) {
             var category = Number(cell.category)
             if (!isFinite(category))
                 continue
-            if (!edgesByCategory[category])
-                edgesByCategory[category] = {}
-
-            var edges = edgesByCategory[category]
-            addBoundaryEdge(edges, cellX, cellY, cellX + 1, cellY)
-            addBoundaryEdge(edges, cellX + 1, cellY, cellX + 1, cellY + 1)
-            addBoundaryEdge(edges, cellX + 1, cellY + 1, cellX, cellY + 1)
-            addBoundaryEdge(edges, cellX, cellY + 1, cellX, cellY)
+            cellMap[vertexKey(cellX, cellY)] = {
+                x: cellX,
+                y: cellY,
+                category: category,
+                weight: Math.max(1, Number(cell.sessionCount) || 0)
+            }
     }
 
     if (cellSize <= 0)
             return []
 
-    var rectangles = []
-    var categories = Object.keys(edgesByCategory)
-    for (var categoryIndex = 0;
-             categoryIndex < categories.length;
-             ++categoryIndex) {
-            var category = Number(categories[categoryIndex])
-            rectangles = rectangles.concat(
+    var polygons = []
+    var visited = {}
+    var cellKeys = Object.keys(cellMap)
+    for (var cellIndex = 0; cellIndex < cellKeys.length; ++cellIndex) {
+            var firstKey = cellKeys[cellIndex]
+            if (visited[firstKey])
+                continue
+
+            var component = []
+            var queue = [cellMap[firstKey]]
+            visited[firstKey] = true
+            var weightedCategory = 0
+            var totalWeight = 0
+            var queueIndex = 0
+
+            while (queueIndex < queue.length) {
+                var current = queue[queueIndex++]
+                component.push(current)
+                weightedCategory += current.category * current.weight
+                totalWeight += current.weight
+
+                var neighbors = [
+                    [current.x - 1, current.y],
+                    [current.x + 1, current.y],
+                    [current.x, current.y - 1],
+                    [current.x, current.y + 1]
+                ]
+                for (var neighborIndex = 0;
+                     neighborIndex < neighbors.length;
+                     ++neighborIndex) {
+                    var neighborKey = vertexKey(
+                        neighbors[neighborIndex][0],
+                        neighbors[neighborIndex][1])
+                    if (cellMap[neighborKey] && !visited[neighborKey]) {
+                        visited[neighborKey] = true
+                        queue.push(cellMap[neighborKey])
+                    }
+                }
+            }
+
+            var edges = {}
+            for (var componentIndex = 0;
+                 componentIndex < component.length;
+                 ++componentIndex) {
+                var cell = component[componentIndex]
+                addBoundaryEdge(edges, cell.x, cell.y, cell.x + 1, cell.y)
+                addBoundaryEdge(
+                    edges, cell.x + 1, cell.y, cell.x + 1, cell.y + 1)
+                addBoundaryEdge(
+                    edges, cell.x + 1, cell.y + 1, cell.x, cell.y + 1)
+                addBoundaryEdge(edges, cell.x, cell.y + 1, cell.x, cell.y)
+            }
+
+            polygons = polygons.concat(
                 boundaryPolygons(
-                    edgesByCategory[categories[categoryIndex]],
-                    category,
+                    edges,
+                    weightedCategory / totalWeight,
                     cellSize,
                     referenceLatitude,
                     coordinateFactory))
     }
 
-    return rectangles
+    return polygons
 }
