@@ -225,15 +225,14 @@ function buildPolygons(cells, coordinateFactory) {
             var component = []
             var queue = [cellMap[firstKey]]
             visited[firstKey] = true
-            var totalSessionCount = 0
-            var totalCells = 0
+            var maximumSessionCount = 0
             var queueIndex = 0
 
             while (queueIndex < queue.length) {
                 var current = queue[queueIndex++]
                 component.push(current)
-                totalSessionCount += current.sessionCount
-                ++totalCells
+                maximumSessionCount =
+                    Math.max(maximumSessionCount, current.sessionCount)
 
                 var neighbors = [
                     [current.x - 1, current.y],
@@ -254,9 +253,9 @@ function buildPolygons(cells, coordinateFactory) {
                 }
             }
 
-            var averageSessionCount = totalSessionCount / totalCells
+            var densityValue = maximumSessionCount
             var visualScale = 1.05
-                + Math.min(1.0, averageSessionCount / 10.0) * 0.05
+                + Math.min(1.0, densityValue / 10.0) * 0.05
             var edges = {}
             for (var componentIndex = 0;
                  componentIndex < component.length;
@@ -273,7 +272,7 @@ function buildPolygons(cells, coordinateFactory) {
             polygons = polygons.concat(
                 boundaryPolygons(
                     edges,
-                    averageSessionCount,
+                    densityValue,
                     visualScale,
                     cellSize,
                     referenceLatitude,
