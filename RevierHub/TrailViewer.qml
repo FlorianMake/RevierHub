@@ -42,6 +42,24 @@ ApplicationWindow {
                 Layout.preferredWidth: 340
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    text: "Minimum track points"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+
+                SpinBox {
+                    from: 1
+                    to: 1000000
+                    editable: true
+                    value: viewerModel.minimumPoints
+                    onValueModified: viewerModel.minimumPoints = value
+                }
+            }
+
             TrailDensitySettings {
                 Layout.fillWidth: true
                 clusterSize: viewerModel.clusterSizeMeters
@@ -54,7 +72,10 @@ ApplicationWindow {
             }
 
             Button {
-                text: "Recalculate repeated areas"
+                text: viewerModel.recalculationNeeded
+                      ? "Recalculate repeated areas"
+                      : "Repeated areas are up to date"
+                enabled: viewerModel.recalculationNeeded
                 Layout.fillWidth: true
                 onClicked: viewerModel.recalculateClusters()
             }
@@ -119,14 +140,14 @@ ApplicationWindow {
         }
 
         MapItemView {
-            model: window.trailDensityLines
+            model: window.trailDensityPolygons
             visible: window.showHeatmap
-            delegate: MapPolyline {
+            delegate: MapPolygon {
                 required property var modelData
                 path: modelData.path
-                line.color: TrailDensity.densityColor(modelData.category)
-                line.width: 6
-                opacity: 0.55
+                color: TrailDensity.densityColor(modelData.category)
+                opacity: 0.33
+                border.width: 0
             }
         }
     }
@@ -220,24 +241,6 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-
-                Label {
-                    text: "Hide tracks below"
-                    Layout.fillWidth: true
-                }
-
-                SpinBox {
-                    id: minimumPoints
-                    from: 1
-                    to: 1000000
-                    value: viewerModel.minimumPoints
-                    editable: true
-                    onValueModified: viewerModel.minimumPoints = value
-                }
-            }
-
             Label { text: "From (local time)" }
             TextField {
                 id: fromField
@@ -305,7 +308,7 @@ ApplicationWindow {
     property string viewerModelError: ""
     property bool showHeatmap: true
     property int trailConnectionDistanceMeters: 65
-    property var trailDensityLines: []
+    property var trailDensityPolygons: []
 
     FileDialog {
         id: fileDialog
@@ -326,17 +329,15 @@ ApplicationWindow {
         return QtPositioning.coordinate(latitude, longitude)
     }
 
-    function updateTrailDensityLines() {
-        trailDensityLines = TrailDensity.buildLines(
-                    viewerModel.clusters,
-                    trailConnectionDistanceMeters,
-                    trailDensityCoordinate)
+    function updateTrailDensityPolygons() {
+        trailDensityPolygons = TrailDensity.buildPolygons(
+                    viewerModel.clusters, trailDensityCoordinate)
     }
 
     Connections {
         target: viewerModel
         function onClustersChanged() {
-            window.updateTrailDensityLines()
+            window.updateTrailDensityPolygons()
         }
 
         function onFocusCoordinateChanged() {
@@ -349,5 +350,5 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: updateTrailDensityLines()
+    Component.onCompleted: updateTrailDensityPolygons()
 }

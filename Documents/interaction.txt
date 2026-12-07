@@ -109,6 +109,125 @@ PRIO B:
 #
 ################################
 
+
+################################
+#	Current implemented controls
+################################
+
+# Main map
+- The menu icon in the top-left opens the Settings menu.
+- The reposition button near the top-left toggles automatic map repositioning.
+  When enabled, the map recenters on the last accepted GPS position.
+- The vertical zoom slider changes the map zoom level between the configured
+  minimum and maximum values.
+- Map controls are hidden while drawing an area or while a settings page is open.
+
+# Settings menu
+- Map settings opens the map-style and map-overlay settings.
+- Position indicators opens field-of-view, wind, and distance-ring settings.
+- Hunting areas opens hunting-area management.
+- Trail view opens repeated-trail settings.
+- Close returns to the map.
+
+# Map settings
+- Map style can be selected from Satellite, Hunting, and Sepia.
+- On the Hunting style, street names and contour lines can be enabled separately.
+- The information/weather overlay can be shown or hidden.
+- Export tracks starts a track export and reports success or failure.
+- Up and down buttons scroll the settings page when its content is longer than
+  the visible panel.
+- Back returns to the Settings menu.
+- The export result dialog has an OK button to close it.
+
+# Position indicators
+- Field of view can be shown or hidden.
+- Wind indicator can be shown or hidden.
+- Distance rings can be enabled or disabled.
+- Individual 40 m, 50 m, 75 m, 100 m, 150 m, 200 m, 300 m, and 500 m rings
+  can be selected.
+- Back returns to the Settings menu.
+
+# Hunting areas
+- Draw area starts a new area drawing workflow.
+- Each map tap adds a vertex while drawing.
+- An area name is entered before saving.
+- Move map / Continue drawing switches between map navigation and vertex entry.
+- Undo point removes the latest draft vertex.
+- Cancel abandons drawing or editing.
+- Finish saves a new area when it has at least three vertices and a name.
+- Show toggles visibility for an area.
+- Primary selects the visible primary hunting area.
+- Edit starts editing an existing area's vertices.
+- Delete removes an existing area.
+- During editing, the plus button enables adding a vertex, the navigation button
+  enables map movement, and the trash area deletes a dragged vertex.
+- Save stores an edited area when it has at least three vertices.
+- Back returns to the Settings menu.
+
+# Trail view settings
+- Show trail view enables or disables the repeated-trail overlay.
+- Cluster size, minimum sessions, and maximum neighbor distance are editable
+  with numeric controls.
+- Minimum GPS positions per track filters short sessions out of the trail-density
+  calculation. The default is 250 positions.
+- Recalculate trail view starts a background recalculation when needed.
+- Changing the trail-density settings persists the values and enables
+  recalculation when the stored result is no longer current.
+- Back returns to the Settings menu.
+
+# Trail viewer
+- The map supports pinch zoom, mouse-wheel zoom, and drag panning.
+- Recenter moves to the focus trail and resets the zoom.
+- The vertical slider changes zoom; the plus and minus buttons adjust it by one
+  zoom level.
+- Show repeated areas toggles the density/heatmap overlay.
+- Load track export opens a JSON track-export file.
+- Trail settings opens repeated-area calculation settings.
+- Hide tracks below filters tracks by minimum point count.
+- Apply dates filters tracks by a local-time date range.
+- Select all and Clear change the selection of all tracks.
+- Each track has an individual selection checkbox.
+- Recalculate repeated areas updates the density calculation.
+- The Trail settings dialog can be closed with its standard Close button.
+
+
+################################
+#	Open points
+################################
+
+# Map behavior
+- Decide the exact distance/zoom-dependent rules for automatic recentering.
+- Add an edge marker showing the user's direction when the user is outside the
+  visible map area, if this behavior is still wanted.
+- Decide whether the initial map center should use the selected hunting area's
+  bounds instead of the device position.
+
+# Data safety and exchange
+- Add a reliable database backup and restore plan for application updates.
+- Add complete JSON export/import for trails, hunting areas, and other important
+  user data. Track export exists, but full restoration is still open.
+- Decide whether GPX import/export is required for tracks and hunting areas.
+- Decide whether importing hunting-area borders from Google Maps or another
+  source is required.
+- Define the priority hierarchy for backup data: area borders, trails, animal
+  sightings, and other records.
+
+# Feedback and diagnostics
+- Replace the placeholder feedback email.
+- Decide which diagnostics can be attached to feedback: app version, device
+  information, crash dump, logs, and call stack.
+- Define the privacy and consent flow before collecting diagnostics.
+
+# Planned features
+- Night mode.
+- Statistics such as hunting-area calculations, active/inactive days, and
+  deer-stand charts.
+- Temporary hunting-area regulations and temporary-area editing.
+- Final trail color rules and the complete color palette for areas, trails,
+  user position, stands, and animal locations.
+- Review whether the Trail Viewer should support richer date-range and
+  multi-trail workflows beyond the current selection controls.
+
 ################################
 #
 ################################

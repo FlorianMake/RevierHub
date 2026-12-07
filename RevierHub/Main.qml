@@ -148,7 +148,7 @@ ApplicationWindow {
     property int areaSettingsRevision: 0
     property int minimumDraftPointDistance: 50
     property var trailDensityCells: database.trailDensityCells()
-    property var trailDensityLines: []
+    property var trailDensityPolygons: []
     onMapStyleChanged: applyMapStyle()
     onShowContourLinesChanged: applyMapStyle()
     onShowStreetNamesChanged: applyMapStyle()
@@ -692,20 +692,21 @@ ApplicationWindow {
         }
 
         MapPolyline {
-            line.width: 3
-            line.color: "#009E75"
+            line.width: 2
+            line.color: "#B23A3A"
+            opacity: 1.0
             path: trails.currentTrail
         }
 
         MapItemView {
             model: mainWindow.showTrailView
-                   ? mainWindow.trailDensityLines : []
-            delegate: MapPolyline {
+                   ? mainWindow.trailDensityPolygons : []
+            delegate: MapPolygon {
                 required property var modelData
                 path: modelData.path
-                line.                line.color: TrailDensity.densityColor(modelData.category)
-                line.width: 6
-                opacity: 0.55
+                color: TrailDensity.densityColor(modelData.category)
+                opacity: 0.33
+                border.width: 0
             }
         }
 
@@ -1359,7 +1360,11 @@ ApplicationWindow {
             var context = getContext("2d")
             context.clearRect(0, 0, width, height)
 
-            var hunterPosition = map.fromCoordinate(liveLocation.coordinate)
+            var mapHunterPosition = map.fromCoordinate(liveLocation.coordinate)
+            var hunterPosition = map.mapToItem(
+                        fieldOfViewOverlay,
+                        mapHunterPosition.x,
+                        mapHunterPosition.y)
             var halfAngle = 45
             function point(angle, distance) {
                 var radians = (angle - 90) * Math.PI / 180
@@ -1427,11 +1432,9 @@ ApplicationWindow {
         return QtPositioning.coordinate(latitude, longitude)
     }
 
-    function updateTrailDensityLines() {
-        trailDensityLines = TrailDensity.buildLines(
-                    trailDensityCells,
-                    trailConnectionDistanceMeters,
-                    trailDensityCoordinate)
+    function updateTrailDensityPolygons() {
+        trailDensityPolygons = TrailDensity.buildPolygons(
+                    trailDensityCells, trailDensityCoordinate)
     }
 
     function applyMapStyle() {
@@ -1491,20 +1494,13 @@ ApplicationWindow {
 
         function onTrailDensityReady() {
             mainWindow.trailDensityCells = database.trailDensityCells()
-            mainWindow.updateTrailDensityLines()
-        }
-    }
-
-    Connections {
-        target: viewSettings
-        function onTrailConnectionDistanceMetersChanged() {
-            mainWindow.updateTrailDensityLines()
+            mainWindow.updateTrailDensityPolygons()
         }
     }
 
     Component.onCompleted: {
         reloadHuntingAreas()
-        updateTrailDensityLines()
+        updateTrailDensityPolygons()
     }
 
     Item {

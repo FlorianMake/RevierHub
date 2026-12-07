@@ -228,11 +228,9 @@ int main(int argc, char *argv[])
 #endif
     QObject::connect(
         &liveLocation,
-        &GetLiveLocation::acceptedPositionChanged,
+        &GetLiveLocation::locationChanged,
         &weather,
-        [&weather](const QGeoCoordinate &coordinate, double) {
-            weather.updateLocation(coordinate);
-        });
+        &WeatherManager::updateLocation);
 #ifndef Q_OS_ANDROID
     QObject::connect(
         &app,

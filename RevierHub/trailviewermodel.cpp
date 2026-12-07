@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QHash>
+#include <QSettings>
 #include <QSet>
 #include <QtMath>
 
@@ -13,6 +14,9 @@
 TrailViewerModel::TrailViewerModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    const QSettings settings;
+    m_minimumPoints = qMax(
+        1, settings.value("trailViewer/minimumPoints", 250).toInt());
 }
 
 int TrailViewerModel::rowCount(const QModelIndex &parent) const
@@ -76,6 +80,11 @@ int TrailViewerModel::clusterSizeMeters() const
 int TrailViewerModel::minimumClusterSessions() const
 {
     return m_minimumClusterSessions;
+}
+
+bool TrailViewerModel::recalculationNeeded() const
+{
+    return m_recalculationNeeded;
 }
 
 QVariantList TrailViewerModel::clusters() const
@@ -214,8 +223,14 @@ void TrailViewerModel::setMinimumPoints(int minimumPoints)
         return;
 
     m_minimumPoints = minimumPoints;
+    QSettings settings;
+    settings.setValue("trailViewer/minimumPoints", m_minimumPoints);
     emit minimumPointsChanged();
     rebuildVisibleTracks(m_fromUtc, m_tillUtc);
+    if (!m_recalculationNeeded) {
+        m_recalculationNeeded = true;
+        emit recalculationNeededChanged();
+    }
 }
 
 void TrailViewerModel::setClusterSizeMeters(int clusterSizeMeters)
@@ -225,6 +240,10 @@ void TrailViewerModel::setClusterSizeMeters(int clusterSizeMeters)
         return;
     m_clusterSizeMeters = clusterSizeMeters;
     emit clusterSizeMetersChanged();
+    if (!m_recalculationNeeded) {
+        m_recalculationNeeded = true;
+        emit recalculationNeededChanged();
+    }
 }
 
 void TrailViewerModel::setMinimumClusterSessions(int minimumClusterSessions)
@@ -234,11 +253,17 @@ void TrailViewerModel::setMinimumClusterSessions(int minimumClusterSessions)
         return;
     m_minimumClusterSessions = minimumClusterSessions;
     emit minimumClusterSessionsChanged();
+    if (!m_recalculationNeeded) {
+        m_recalculationNeeded = true;
+        emit recalculationNeededChanged();
+    }
 }
 
 void TrailViewerModel::recalculateClusters()
 {
     struct Accumulator {
+        int cellX = 0;
+        int cellY = 0;
         double latitude = 0;
         double longitude = 0;
         int pointCount = 0;
@@ -249,7 +274,7 @@ void TrailViewerModel::recalculateClusters()
     double latitudeSum = 0;
     int coordinateCount = 0;
     for (const Track &track : m_allTracks) {
-        if (!track.finished)
+        if (!track.finished || track.points.size() < m_minimumPoints)
             continue;
         for (const Point &point : track.points) {
             latitudeSum += point.coordinate.latitude();
@@ -260,6 +285,10 @@ void TrailViewerModel::recalculateClusters()
         if (!m_clusters.isEmpty()) {
             m_clusters.clear();
             emit clustersChanged();
+        }
+        if (m_recalculationNeeded) {
+            m_recalculationNeeded = false;
+            emit recalculationNeededChanged();
         }
         return;
     }
@@ -272,7 +301,7 @@ void TrailViewerModel::recalculateClusters()
     QHash<QString, Accumulator> cells;
 
     for (const Track &track : m_allTracks) {
-        if (!track.finished)
+        if (!track.finished || track.points.size() < m_minimumPoints)
             continue;
 
         QString previousKey;
@@ -283,6 +312,8 @@ void TrailViewerModel::recalculateClusters()
                 point.coordinate.latitude() * metersPerLatitudeDegree / cellSize);
             const QString key = QString::number(cellX) + ":" + QString::number(cellY);
             Accumulator &cell = cells[key];
+            cell.cellX = cellX;
+            cell.cellY = cellY;
             cell.latitude += point.coordinate.latitude();
             cell.longitude += point.coordinate.longitude();
             ++cell.pointCount;
@@ -308,23 +339,30 @@ void TrailViewerModel::recalculateClusters()
 
         const double normalized =
             maximumSessionCount == m_minimumClusterSessions
-                ? 1.0
+                ? 0.0
                 : std::log(static_cast<double>(sessionCount)
                            / m_minimumClusterSessions)
                     / std::log(static_cast<double>(maximumSessionCount)
                                / m_minimumClusterSessions);
         calculatedClusters.append(QVariantMap{
+            { "cellX", cell.cellX },
+            { "cellY", cell.cellY },
             { "latitude", cell.latitude / cell.pointCount },
             { "longitude", cell.longitude / cell.pointCount },
             { "sessionCount", sessionCount },
             { "visitCount", cell.visitCount },
             { "category", qMin(4, qFloor(normalized * 5.0)) },
-            { "radiusMeters", m_clusterSizeMeters }
+            { "cellSizeMeters", m_clusterSizeMeters },
+            { "referenceLatitude", referenceLatitude }
         });
     }
 
     m_clusters = std::move(calculatedClusters);
     emit clustersChanged();
+    if (m_recalculationNeeded) {
+        m_recalculationNeeded = false;
+        emit recalculationNeededChanged();
+    }
 }
 
 void TrailViewerModel::rebuildVisibleTracks(const QDateTime &fromUtc,

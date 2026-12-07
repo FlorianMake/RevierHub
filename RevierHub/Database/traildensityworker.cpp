@@ -10,7 +10,7 @@
 #include <QtMath>
 
 namespace {
-constexpr int algorithmVersion = 1;
+constexpr int algorithmVersion = 2;
 
 struct CellContribution {
     int cellX = 0;
@@ -31,11 +31,13 @@ QString cellKey(int cellX, int cellY)
 bool readConfig(QSqlDatabase &database,
                 int &clusterSizeMeters,
                 int &minimumSessions,
+                int &minimumPoints,
                 double &referenceLatitude)
 {
     QSqlQuery query(database);
     if (!query.exec(
-            "SELECT cluster_size_meters, minimum_sessions, reference_latitude "
+            "SELECT cluster_size_meters, minimum_sessions, minimum_points, "
+            "reference_latitude "
             "FROM trail_density_config WHERE id = 1")
         || !query.next()) {
         return false;
@@ -43,18 +45,27 @@ bool readConfig(QSqlDatabase &database,
 
     clusterSizeMeters = query.value(0).toInt();
     minimumSessions = query.value(1).toInt();
-    referenceLatitude = query.value(2).toDouble();
+    minimumPoints = query.value(2).toInt();
+    referenceLatitude = query.value(3).toDouble();
     return true;
 }
 
-bool calculateReferenceLatitude(QSqlDatabase &database, double &latitude)
+bool calculateReferenceLatitude(QSqlDatabase &database,
+                                int minimumPoints,
+                                double &latitude)
 {
     QSqlQuery query(database);
     if (!query.exec(
-            "SELECT AVG(trail_points.lat) "
-            "FROM trail_points "
-            "JOIN sessions ON sessions.id = trail_points.session_id "
-            "WHERE sessions.ended_at IS NOT NULL")
+            "SELECT AVG(lat) FROM trail_points "
+            "WHERE session_id IN ("
+            "SELECT sessions.id FROM sessions "
+            "JOIN trail_points points "
+            "ON points.session_id = sessions.id "
+            "WHERE sessions.ended_at IS NOT NULL "
+            "GROUP BY sessions.id "
+            "HAVING COUNT(points.id) >= "
+            + QString::number(minimumPoints)
+            + ")")
         || !query.next()
         || query.value(0).isNull()) {
         return false;
@@ -208,19 +219,21 @@ bool processSession(QSqlDatabase &database,
 
 void TrailDensityWorker::recalculate(const QString &databasePath,
                                      int clusterSizeMeters,
-                                     int minimumSessions)
+                                     int minimumSessions,
+                                     int minimumPoints)
 {
-    process(databasePath, clusterSizeMeters, minimumSessions, true);
+    process(databasePath, clusterSizeMeters, minimumSessions, minimumPoints, true);
 }
 
 void TrailDensityWorker::updateIncrementally(const QString &databasePath)
 {
-    process(databasePath, 0, 0, false);
+    process(databasePath, 0, 0, 0, false);
 }
 
 void TrailDensityWorker::process(const QString &databasePath,
                                  int clusterSizeMeters,
                                  int minimumSessions,
+                                 int minimumPoints,
                                  bool clearExisting)
 {
     Q_UNUSED(minimumSessions)
@@ -238,11 +251,13 @@ void TrailDensityWorker::process(const QString &databasePath,
 
     int storedClusterSize = 0;
     int storedMinimumSessions = 0;
+    int storedMinimumPoints = 0;
     double referenceLatitude = 0;
     if (!clearExisting
         && !readConfig(database,
                        storedClusterSize,
                        storedMinimumSessions,
+                       storedMinimumPoints,
                        referenceLatitude)) {
         emit failed("Failed to read heatmap configuration: "
                     + database.lastError().text());
@@ -254,6 +269,8 @@ void TrailDensityWorker::process(const QString &databasePath,
         clusterSizeMeters = storedClusterSize;
     if (!clearExisting)
         minimumSessions = storedMinimumSessions;
+    if (!clearExisting)
+        minimumPoints = storedMinimumPoints;
 
     if (clearExisting) {
         if (!database.transaction()) {
@@ -273,16 +290,20 @@ void TrailDensityWorker::process(const QString &databasePath,
             QSqlDatabase::removeDatabase(connectionName);
             return;
         }
-        if (!calculateReferenceLatitude(database, referenceLatitude))
+        if (!calculateReferenceLatitude(database, minimumPoints, referenceLatitude))
             referenceLatitude = 0;
     } else if (referenceLatitude == 0) {
-        calculateReferenceLatitude(database, referenceLatitude);
+        calculateReferenceLatitude(database, minimumPoints, referenceLatitude);
     }
 
     QSqlQuery sessionsQuery(database);
     if (!sessionsQuery.exec(
             "SELECT sessions.id FROM sessions "
             "WHERE sessions.ended_at IS NOT NULL "
+            "AND (SELECT COUNT(*) FROM trail_points "
+            "     WHERE trail_points.session_id = sessions.id) >= "
+            + QString::number(minimumPoints)
+            + " "
             "AND NOT EXISTS ("
             "SELECT 1 FROM trail_density_processed_sessions processed "
             "WHERE processed.session_id = sessions.id) "
@@ -324,11 +345,12 @@ void TrailDensityWorker::process(const QString &databasePath,
     QSqlQuery updateConfig(database);
     updateConfig.prepare(
         "UPDATE trail_density_config SET "
-        "cluster_size_meters = ?, minimum_sessions = ?, "
+        "cluster_size_meters = ?, minimum_sessions = ?, minimum_points = ?, "
         "algorithm_version = ?, reference_latitude = ?, updated_at = ? "
         "WHERE id = 1");
     updateConfig.addBindValue(clusterSizeMeters);
     updateConfig.addBindValue(minimumSessions);
+    updateConfig.addBindValue(minimumPoints);
     updateConfig.addBindValue(algorithmVersion);
     updateConfig.addBindValue(referenceLatitude);
     updateConfig.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));

@@ -10,7 +10,8 @@ class TrailDensityWorker final : public QObject
 public slots:
     void recalculate(const QString &databasePath,
                      int clusterSizeMeters,
-                     int minimumSessions);
+                     int minimumSessions,
+                     int minimumPoints);
     void updateIncrementally(const QString &databasePath);
 
 signals:
@@ -22,5 +23,6 @@ private:
     void process(const QString &databasePath,
                  int clusterSizeMeters,
                  int minimumSessions,
+                 int minimumPoints,
                  bool clearExisting);
 };

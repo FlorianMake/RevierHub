@@ -171,7 +171,7 @@ void DatabaseManager::loadTrailDensityConfiguration()
 {
     QSqlQuery query(m_db);
     if (!query.exec(
-            "SELECT cluster_size_meters, minimum_sessions "
+            "SELECT cluster_size_meters, minimum_sessions, minimum_points "
             "FROM trail_density_config WHERE id = 1")
         || !query.next()) {
         qWarning() << "Failed to read trail density configuration:"
@@ -181,6 +181,7 @@ void DatabaseManager::loadTrailDensityConfiguration()
 
     m_appliedTrailClusterSizeMeters = query.value(0).toInt();
     m_appliedTrailMinimumSessions = query.value(1).toInt();
+    m_appliedTrailMinimumPoints = query.value(2).toInt();
     QSettings settings;
     settings.beginGroup("trailDensity");
     m_trailClusterSizeMeters =
@@ -189,6 +190,9 @@ void DatabaseManager::loadTrailDensityConfiguration()
     m_trailMinimumSessions =
         settings.value("minimumSessions",
                        m_appliedTrailMinimumSessions).toInt();
+    m_trailMinimumPoints =
+        settings.value("minimumPoints",
+                       m_appliedTrailMinimumPoints).toInt();
     settings.endGroup();
     updateTrailRecalculationState();
 }
@@ -197,7 +201,8 @@ void DatabaseManager::updateTrailRecalculationState()
 {
     const bool needed =
         m_trailClusterSizeMeters != m_appliedTrailClusterSizeMeters
-        || m_trailMinimumSessions != m_appliedTrailMinimumSessions;
+        || m_trailMinimumSessions != m_appliedTrailMinimumSessions
+        || m_trailMinimumPoints != m_appliedTrailMinimumPoints;
     if (m_trailRecalculationNeeded == needed)
         return;
     m_trailRecalculationNeeded = needed;
@@ -231,6 +236,11 @@ int DatabaseManager::trailClusterSizeMeters() const
 int DatabaseManager::trailMinimumSessions() const
 {
     return m_trailMinimumSessions;
+}
+
+int DatabaseManager::trailMinimumPoints() const
+{
+    return m_trailMinimumPoints;
 }
 
 bool DatabaseManager::trailRecalculationNeeded() const
@@ -273,6 +283,21 @@ void DatabaseManager::setTrailMinimumSessions(int value)
     updateTrailRecalculationState();
 }
 
+void DatabaseManager::setTrailMinimumPoints(int value)
+{
+    value = qMax(1, value);
+    if (m_trailMinimumPoints == value)
+        return;
+
+    m_trailMinimumPoints = value;
+    QSettings settings;
+    settings.beginGroup("trailDensity");
+    settings.setValue("minimumPoints", value);
+    settings.endGroup();
+    emit trailMinimumPointsChanged();
+    updateTrailRecalculationState();
+}
+
 void DatabaseManager::recalculateTrailDensity()
 {
     if (m_trailCalculationRunning || !m_trailRecalculationNeeded)
@@ -287,7 +312,8 @@ void DatabaseManager::recalculateTrailDensity()
         Qt::QueuedConnection,
         Q_ARG(QString, m_databasePath),
         Q_ARG(int, m_trailClusterSizeMeters),
-        Q_ARG(int, m_trailMinimumSessions));
+        Q_ARG(int, m_trailMinimumSessions),
+        Q_ARG(int, m_trailMinimumPoints));
 }
 
 void DatabaseManager::updateTrailDensityIncrementally()
@@ -308,9 +334,18 @@ void DatabaseManager::updateTrailDensityIncrementally()
 QVariantList DatabaseManager::trailDensityCells() const
 {
     QVariantList cells;
+    double referenceLatitude = 0;
+    QSqlQuery configurationQuery(m_db);
+    if (configurationQuery.exec(
+            "SELECT reference_latitude FROM trail_density_config WHERE id = 1")
+        && configurationQuery.next()) {
+        referenceLatitude = configurationQuery.value(0).toDouble();
+    }
+
     QSqlQuery query(m_db);
     if (!query.exec(
-            "SELECT latitude, longitude, distinct_session_count, visit_count "
+            "SELECT cell_x, cell_y, latitude, longitude, "
+            "distinct_session_count, visit_count "
             "FROM trail_density_cells "
             "WHERE distinct_session_count >= "
             + QString::number(m_appliedTrailMinimumSessions))) {
@@ -323,10 +358,12 @@ QVariantList DatabaseManager::trailDensityCells() const
     QList<QVariantMap> loadedCells;
     while (query.next()) {
         QVariantMap cell{
-            { "latitude", query.value(0).toDouble() },
-            { "longitude", query.value(1).toDouble() },
-            { "sessionCount", query.value(2).toInt() },
-            { "visitCount", query.value(3).toInt() }
+            { "cellX", query.value(0).toInt() },
+            { "cellY", query.value(1).toInt() },
+            { "latitude", query.value(2).toDouble() },
+            { "longitude", query.value(3).toDouble() },
+            { "sessionCount", query.value(4).toInt() },
+            { "visitCount", query.value(5).toInt() }
         };
         maximumSessionCount =
             qMax(maximumSessionCount, cell.value("sessionCount").toInt());
@@ -337,13 +374,14 @@ QVariantList DatabaseManager::trailDensityCells() const
         const int sessionCount = cell.value("sessionCount").toInt();
         const double normalized =
             maximumSessionCount == m_appliedTrailMinimumSessions
-                ? 1.0
+                ? 0.0
                 : std::log(static_cast<double>(sessionCount)
                            / m_appliedTrailMinimumSessions)
                     / std::log(static_cast<double>(maximumSessionCount)
                                / m_appliedTrailMinimumSessions);
         cell.insert("category", qMin(4, qFloor(normalized * 5.0)));
-        cell.insert("radiusMeters", m_appliedTrailClusterSizeMeters);
+        cell.insert("cellSizeMeters", m_appliedTrailClusterSizeMeters);
+        cell.insert("referenceLatitude", referenceLatitude);
         cells.append(cell);
     }
     return cells;
